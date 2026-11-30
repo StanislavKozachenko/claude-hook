@@ -7,6 +7,7 @@ export type HookEventName =
   | 'PermissionDenied'
   | 'UserPromptSubmit'
   | 'UserPromptExpansion'
+  | 'PreSkillShellCommand'
   | 'SessionStart'
   | 'SessionEnd'
   | 'Stop'
@@ -263,6 +264,21 @@ export interface UserPromptExpansionEvent extends BaseEvent {
   command_args: string
   command_source?: string
   prompt: string
+}
+
+/** Fires before a skill's injected shell command runs (Claude Code v2.1.332+). PreToolUse doesn't fire for these. */
+export interface PreSkillShellCommandEvent extends BaseEvent {
+  hook_event_name: 'PreSkillShellCommand'
+  /** The tool that runs the command */
+  tool_name: 'Bash' | 'PowerShell'
+  tool_input: { command: string }
+  /** ID of this command — it names no tool call in the transcript */
+  tool_use_id: string
+  /** Skill or command that is loading, e.g. `pr-summary` or `my-plugin:deploy` */
+  command_name: string
+  /** e.g. userSettings | projectSettings | policySettings | plugin | builtin */
+  command_source: string
+  invoked_by: 'user' | 'claude' | 'other'
 }
 
 export interface SessionStartEvent extends BaseEvent {
@@ -556,6 +572,7 @@ export type AnyEvent =
   | PermissionDeniedEvent
   | UserPromptSubmitEvent
   | UserPromptExpansionEvent
+  | PreSkillShellCommandEvent
   | SessionStartEvent
   | SessionEndEvent
   | StopEvent

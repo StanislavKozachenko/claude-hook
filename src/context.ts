@@ -8,6 +8,7 @@ import type {
   PostToolBatchToolCall,
   UserPromptSubmitEvent,
   UserPromptExpansionEvent,
+  PreSkillShellCommandEvent,
   SessionStartEvent,
   SessionEndEvent,
   StopEvent,
@@ -375,6 +376,32 @@ export class UserPromptExpansionContext extends BaseContext {
       hookEventName: 'UserPromptExpansion',
       suppressOriginalPrompt: true,
     }
+  }
+}
+
+/**
+ * PreSkillShellCommand fires before a skill's injected shell command runs. The hook can only block:
+ * Claude Code has no way to approve or rewrite the command from here, so there is no `allow()` or `modify()`.
+ */
+export class PreSkillShellCommandContext extends BaseContext {
+  declare readonly event: PreSkillShellCommandEvent
+
+  constructor(event: PreSkillShellCommandEvent) { super(event) }
+
+  /** The tool that runs the command */
+  get toolName(): 'Bash' | 'PowerShell' { return this.event.tool_name }
+  /** The shell command as it would run */
+  get command(): string { return this.event.tool_input.command }
+  get toolUseId(): string { return this.event.tool_use_id }
+  /** Skill or command that is loading, e.g. `pr-summary` or `my-plugin:deploy` */
+  get commandName(): string { return this.event.command_name }
+  get commandSource(): string { return this.event.command_source }
+  get invokedBy(): 'user' | 'claude' | 'other' { return this.event.invoked_by }
+
+  /** The command doesn't run; the skill still loads, and Claude reads `[not run: blocked by hook: <reason>]` in its place. */
+  block(reason: string): void {
+    this._blocked = true
+    this._blockReason = reason
   }
 }
 

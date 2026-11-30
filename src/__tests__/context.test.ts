@@ -1,8 +1,8 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { PreToolUseContext, PermissionDeniedContext, PermissionRequestContext, UserPromptSubmitContext, UserPromptExpansionContext, PostToolUseContext, FileChangedContext, CwdChangedContext, ElicitationContext, SessionStartContext, SessionEndContext, SubagentStartContext, ConfigChangeContext, TeammateIdleContext, PreCompactContext, PostCompactContext, PostToolBatchContext, StopContext, StopFailureContext, ElicitationResultContext, NotificationContext, InstructionsLoadedContext, TaskCreatedContext, TaskCompletedContext, WorktreeCreateContext, WorktreeRemoveContext, SetupContext, DirectoryAddedContext, MessageDisplayContext, PreModelSwitchContext, PostModelSwitchContext, GenericContext } from '../context'
-import type { BashToolInput, ReadToolInput, WebFetchToolInput, WebSearchToolInput, AgentToolInput, MonitorToolInput, AskUserQuestionToolInput, ExitPlanModeToolInput, PreToolUseEvent, PostToolUseEvent, PostToolUseFailureEvent, UserPromptSubmitEvent, UserPromptExpansionEvent, FileChangedEvent, CwdChangedEvent, ElicitationEvent, SessionStartEvent, SessionEndEvent, SubagentStartEvent, ConfigChangeEvent, TeammateIdleEvent, PreCompactEvent, PostCompactEvent, PostToolBatchEvent, PermissionRequestEvent, PermissionDeniedEvent, StopEvent, SubagentStopEvent, StopFailureEvent, ElicitationResultEvent, NotificationEvent, InstructionsLoadedEvent, TaskCreatedEvent, TaskCompletedEvent, WorktreeCreateEvent, WorktreeRemoveEvent, SetupEvent, DirectoryAddedEvent, MessageDisplayEvent, PreModelSwitchEvent, PostModelSwitchEvent } from '../types'
+import { PreToolUseContext, PermissionDeniedContext, PermissionRequestContext, UserPromptSubmitContext, UserPromptExpansionContext, PreSkillShellCommandContext, PostToolUseContext, FileChangedContext, CwdChangedContext, ElicitationContext, SessionStartContext, SessionEndContext, SubagentStartContext, ConfigChangeContext, TeammateIdleContext, PreCompactContext, PostCompactContext, PostToolBatchContext, StopContext, StopFailureContext, ElicitationResultContext, NotificationContext, InstructionsLoadedContext, TaskCreatedContext, TaskCompletedContext, WorktreeCreateContext, WorktreeRemoveContext, SetupContext, DirectoryAddedContext, MessageDisplayContext, PreModelSwitchContext, PostModelSwitchContext, GenericContext } from '../context'
+import type { BashToolInput, ReadToolInput, WebFetchToolInput, WebSearchToolInput, AgentToolInput, MonitorToolInput, AskUserQuestionToolInput, ExitPlanModeToolInput, PreToolUseEvent, PostToolUseEvent, PostToolUseFailureEvent, UserPromptSubmitEvent, UserPromptExpansionEvent, PreSkillShellCommandEvent, FileChangedEvent, CwdChangedEvent, ElicitationEvent, SessionStartEvent, SessionEndEvent, SubagentStartEvent, ConfigChangeEvent, TeammateIdleEvent, PreCompactEvent, PostCompactEvent, PostToolBatchEvent, PermissionRequestEvent, PermissionDeniedEvent, StopEvent, SubagentStopEvent, StopFailureEvent, ElicitationResultEvent, NotificationEvent, InstructionsLoadedEvent, TaskCreatedEvent, TaskCompletedEvent, WorktreeCreateEvent, WorktreeRemoveEvent, SetupEvent, DirectoryAddedEvent, MessageDisplayEvent, PreModelSwitchEvent, PostModelSwitchEvent } from '../types'
 
 const baseEvent = {
   session_id: 'sess1',
@@ -516,6 +516,37 @@ describe('UserPromptExpansionContext', () => {
   test('expansionType accepts mcp_prompt', () => {
     const ctx = new UserPromptExpansionContext({ ...event, expansion_type: 'mcp_prompt' })
     expect(ctx.expansionType).toBe('mcp_prompt')
+  })
+})
+
+describe('PreSkillShellCommandContext', () => {
+  const event: PreSkillShellCommandEvent = {
+    ...baseEvent,
+    hook_event_name: 'PreSkillShellCommand',
+    tool_name: 'Bash',
+    tool_input: { command: 'gh pr diff' },
+    command_name: 'pr-summary',
+    command_source: 'projectSettings',
+    invoked_by: 'user',
+  }
+
+  test('accessors return correct fields', () => {
+    const ctx = new PreSkillShellCommandContext(event)
+    expect(ctx.toolName).toBe('Bash')
+    expect(ctx.command).toBe('gh pr diff')
+    expect(ctx.toolUseId).toBe('tu1')
+    expect(ctx.commandName).toBe('pr-summary')
+    expect(ctx.commandSource).toBe('projectSettings')
+    expect(ctx.invokedBy).toBe('user')
+    expect(ctx.permissionMode).toBe('default')
+  })
+
+  test('block sets _blocked and leaves the JSON output empty', () => {
+    const ctx = new PreSkillShellCommandContext(event)
+    ctx.block('no network in skills')
+    expect(ctx._isBlocked()).toBe(true)
+    expect(ctx._getBlockReason()).toBe('no network in skills')
+    expect(ctx._getOutput()).toEqual({})
   })
 })
 

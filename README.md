@@ -302,6 +302,34 @@ hook.on('UserPromptExpansion', '*', (ctx) => {
 > `setTitle()` is deprecated here — Claude Code ignores `sessionTitle` on this event. `UserPromptSubmit`
 > also fires for slash commands, so set the title from a `UserPromptSubmit` handler instead.
 
+### `PreSkillShellCommandContext`
+
+Fires before a skill's injected shell command (`` !`cmd` `` or a ` ```! ` block) runs while the skill or command loads (Claude Code v2.1.332+). `PreToolUse` doesn't fire for these commands, so a policy that checks Bash calls needs a handler on both events:
+
+```ts
+const policy = (command: string) => command.includes('rm -rf') ? 'destructive commands are not allowed' : undefined
+
+hook.on('PreToolUse', 'Bash', (ctx) => {
+  const reason = policy(ctx.input.command)
+  if (reason) ctx.block(reason)
+})
+
+hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => {
+  ctx.toolName       // 'Bash' | 'PowerShell' — the tool that runs the command (what the matcher filters on)
+  ctx.command        // the shell command as it would run
+  ctx.toolUseId      // ID of this command (it names no tool call in the transcript)
+  ctx.commandName    // skill or command that is loading, e.g. 'pr-summary' or 'my-plugin:deploy'
+  ctx.commandSource  // e.g. 'userSettings' | 'projectSettings' | 'policySettings' | 'plugin' | 'builtin'
+  ctx.invokedBy      // 'user' | 'claude' | 'other'
+  const reason = policy(ctx.command)
+  if (reason) ctx.block(reason)  // exit 2: the command doesn't run, the skill loads without its output
+})
+```
+
+> Block-only: Claude Code can't approve or rewrite an injected command from a hook, so there is no `allow()` or `modify()`.
+> `halt()` fails the whole skill invocation — none of its injected commands runs. Register the event in settings.json
+> with `"matcher": "Bash|PowerShell"`, in a settings file or a plugin rather than the skill's own frontmatter.
+
 ### `StopContext`
 
 ```ts
@@ -659,6 +687,7 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 | `PermissionDenied` | After auto mode denies a tool call | no | `PermissionDeniedContext` |
 | `UserPromptSubmit` | Before Claude sees your message | yes | `UserPromptSubmitContext` |
 | `UserPromptExpansion` | When a slash command expands | yes | `UserPromptExpansionContext` |
+| `PreSkillShellCommand` | Before a skill's injected shell command runs | yes | `PreSkillShellCommandContext` |
 | `SessionStart` | Session begins or resumes | no | `SessionStartContext` |
 | `SessionEnd` | Session ends | no | `SessionEndContext` |
 | `Stop` | Claude finishes a turn | yes | `StopContext` |
