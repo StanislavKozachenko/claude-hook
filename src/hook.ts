@@ -10,6 +10,7 @@ import type {
   PermissionDeniedEvent,
   UserPromptSubmitEvent,
   UserPromptExpansionEvent,
+  PreSkillShellCommandEvent,
   SessionStartEvent,
   SessionEndEvent,
   StopEvent,
@@ -46,6 +47,7 @@ import {
   PostToolBatchContext,
   UserPromptSubmitContext,
   UserPromptExpansionContext,
+  PreSkillShellCommandContext,
   StopContext,
   SessionStartContext,
   SessionEndContext,
@@ -99,6 +101,8 @@ function createContext(event: AnyEvent): BaseContext {
       return new UserPromptSubmitContext(event as UserPromptSubmitEvent)
     case 'UserPromptExpansion':
       return new UserPromptExpansionContext(event as UserPromptExpansionEvent)
+    case 'PreSkillShellCommand':
+      return new PreSkillShellCommandContext(event as PreSkillShellCommandEvent)
     case 'Stop':
     case 'SubagentStop':
       return new StopContext(event as StopEvent | SubagentStopEvent)
@@ -216,6 +220,7 @@ export class HookHandler {
   on(eventName: 'PostToolBatch', matcher: string, handler: Handler<PostToolBatchContext>): this
   on(eventName: 'UserPromptSubmit', matcher: string, handler: Handler<UserPromptSubmitContext>): this
   on(eventName: 'UserPromptExpansion', matcher: string, handler: Handler<UserPromptExpansionContext>): this
+  on(eventName: 'PreSkillShellCommand', matcher: string, handler: Handler<PreSkillShellCommandContext>): this
   on(eventName: 'Stop' | 'SubagentStop', matcher: string, handler: Handler<StopContext>): this
   on(eventName: 'SubagentStart', matcher: string, handler: Handler<SubagentStartContext>): this
   on(eventName: 'SessionStart', matcher: string, handler: Handler<SessionStartContext>): this

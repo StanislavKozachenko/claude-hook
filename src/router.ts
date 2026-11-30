@@ -66,13 +66,14 @@ export function matchMatcher(value: string, matcher: string, eventName?: string)
 // Returns the value to match against for a given event
 export function getMatcherValue(event: Record<string, unknown>): string {
   const name = event['hook_event_name'] as string
-  // Tool events: match on tool_name
+  // Tool events, and PreSkillShellCommand (the tool that runs the injected command): match on tool_name
   if (
     name === 'PreToolUse' ||
     name === 'PostToolUse' ||
     name === 'PostToolUseFailure' ||
     name === 'PermissionRequest' ||
-    name === 'PermissionDenied'
+    name === 'PermissionDenied' ||
+    name === 'PreSkillShellCommand'
   ) {
     return (event['tool_name'] as string) ?? ''
   }

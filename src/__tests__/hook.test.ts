@@ -210,6 +210,31 @@ describe('dispatch()', () => {
     expect(await createHook().dispatch('null')).toEqual({ exitCode: 1, stdout: '', stderr: 'claude-hook: stdin JSON is not a hook event (no hook_event_name)\n' })
   })
 
+  test('PreSkillShellCommand routes on the tool that runs the command and blocks with exit 2', async () => {
+    const skillCommand = (tool_name: 'Bash' | 'PowerShell', command: string) => ({
+      session_id: 's',
+      transcript_path: 't',
+      cwd: '.',
+      hook_event_name: 'PreSkillShellCommand' as const,
+      tool_name,
+      tool_input: { command },
+      tool_use_id: 'tu1',
+      command_name: 'pr-summary',
+      command_source: 'projectSettings',
+      invoked_by: 'user' as const,
+    })
+    const hook = createHook()
+      .on('PreSkillShellCommand', 'Bash', (ctx) => {
+        if (ctx.command.includes('rm -rf')) ctx.block(`/${ctx.commandName} may not delete files`)
+      })
+      // a PreToolUse handler must not see injected commands
+      .on('PreToolUse', 'Bash', (ctx) => ctx.block('wrong event'))
+
+    expect(await hook.dispatch(skillCommand('Bash', 'rm -rf build'))).toEqual({ exitCode: 2, stdout: '', stderr: '/pr-summary may not delete files\n' })
+    expect(await hook.dispatch(skillCommand('Bash', 'gh pr diff'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
+    expect(await hook.dispatch(skillCommand('PowerShell', 'rm -rf build'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
+  })
+
   test('plain-text events return their text on stdout', async () => {
     const hook = createHook().on('WorktreeCreate', '*', (ctx) => ctx.provideWorktreePath('/wt/x'))
     const result = await hook.dispatch({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'WorktreeCreate', name: 'x' })

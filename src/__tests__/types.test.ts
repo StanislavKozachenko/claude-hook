@@ -36,6 +36,11 @@ hook.on('Setup', '*', (ctx) => { ctx.addContext('x') })
 hook.on('Stop', '*', (ctx) => { ctx.suppress() })
 // @ts-expect-error — retry() belongs to PermissionDeniedContext now
 hook.on('PreToolUse', '*', (ctx) => { ctx.retry() })
+hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => { const command: string = ctx.command; ctx.block(command) })
+// @ts-expect-error — PreSkillShellCommand can only block: nothing to allow
+hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.allow() })
+// @ts-expect-error — nor can it rewrite the command
+hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.modify({ command: 'true' }) })
 hook.on('WorktreeRemove', '*', (ctx) => { ctx.block('keep it') })
 hook.on('PreCompact', '*', (ctx) => { ctx.addInstructions('keep TODOs') })
 

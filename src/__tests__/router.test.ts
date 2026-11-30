@@ -158,6 +158,12 @@ describe('getMatcherValue', () => {
     expect(getMatcherValue({ hook_event_name: 'UserPromptExpansion' })).toBe('')
   })
 
+  test('returns tool_name for PreSkillShellCommand', () => {
+    expect(getMatcherValue({ hook_event_name: 'PreSkillShellCommand', tool_name: 'Bash', command_name: 'pr-summary' })).toBe('Bash')
+    expect(getMatcherValue({ hook_event_name: 'PreSkillShellCommand', tool_name: 'PowerShell' })).toBe('PowerShell')
+    expect(getMatcherValue({ hook_event_name: 'PreSkillShellCommand' })).toBe('')
+  })
+
   test('returns load_reason for InstructionsLoaded', () => {
     expect(getMatcherValue({ hook_event_name: 'InstructionsLoaded', load_reason: 'session_start' })).toBe('session_start')
     expect(getMatcherValue({ hook_event_name: 'InstructionsLoaded' })).toBe('')
