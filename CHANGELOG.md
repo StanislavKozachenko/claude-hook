@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.3.0] - 2026-11-30
+
+### Added
+
+- add the PreSkillShellCommand event (#257)
+
+### Fixed
+
+- onFailure: 'block' denies a PermissionRequest and no longer traps Claude on Stop (#259)
+
+---
+
+
 ## [1.2.1] - 2026-11-23
 
 ### Changed
