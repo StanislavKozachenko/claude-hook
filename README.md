@@ -116,9 +116,11 @@ Returns a `HookHandler` instance.
 
 - **`options.onFailure`** — what happens when a handler throws or stdin isn't valid JSON:
   - `'continue'` (default) — exit 1, a non-blocking error: the action goes ahead
-  - `'block'` — exit 2: fail closed on events that can block, e.g. a `PreToolUse` policy check that crashes blocks the tool call
+  - `'block'` — exit 2: fail closed on events that can block, e.g. a `PreToolUse` policy check that crashes blocks the tool call. Two exceptions, the same ones Claude Code's own `"onFailure": "block"` makes:
+    - `PermissionRequest` — exit 2 isn't a decision there, so the failure prints a `deny` decision (exit 0) and the request is denied
+    - `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` — still exit 1: exit 2 would send Claude back to work each time a broken handler ran
 
-Either way a one-line `claude-hook: ...` message goes to stderr, and output set by earlier handlers is discarded.
+Either way a one-line `claude-hook: ...` message goes to stderr (on a denied `PermissionRequest` it is also the deny message), and output set by earlier handlers is discarded.
 
 ```ts
 createHook({ onFailure: 'block' })
@@ -720,7 +722,7 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 |---|---|
 | `0` | Continue normally |
 | `1` | A handler threw or stdin wasn't JSON (default `onFailure: 'continue'`) — non-blocking error |
-| `2` | Block the action (stderr message shown in transcript); also a handler failure with `onFailure: 'block'` |
+| `2` | Block the action (stderr message shown in transcript); also a handler failure with `onFailure: 'block'` (see [`createHook`](#createhookoptions) for the two exceptions) |
 
 `ctx.block(reason)` sets exit code 2 automatically.
 

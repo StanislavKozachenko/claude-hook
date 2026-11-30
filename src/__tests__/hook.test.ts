@@ -210,6 +210,38 @@ describe('dispatch()', () => {
     expect(await createHook().dispatch('null')).toEqual({ exitCode: 1, stdout: '', stderr: 'claude-hook: stdin JSON is not a hook event (no hook_event_name)\n' })
   })
 
+  test("onFailure: 'block' denies a PermissionRequest, since exit 2 isn't a decision there", async () => {
+    const request = { session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'PermissionRequest' as const, tool_name: 'Bash', tool_input: { command: 'ls' } }
+    const throwing = (options?: HookOptions) =>
+      createHook(options)
+        .on('PermissionRequest', '*', (ctx) => ctx.allow())
+        .on('PermissionRequest', '*', () => { throw new Error('boom') })
+
+    const stderr = 'claude-hook: PermissionRequest handler failed: boom\n'
+    const denied = await throwing({ onFailure: 'block' }).dispatch(request)
+    expect(denied).toEqual({
+      exitCode: 0,
+      // the earlier handler's allow() is gone: only the deny is printed
+      stdout: JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision: { behavior: 'deny', message: 'claude-hook: PermissionRequest handler failed: boom' },
+        },
+      }),
+      stderr,
+    })
+    expect(await throwing().dispatch(request)).toEqual({ exitCode: 1, stdout: '', stderr })
+  })
+
+  test.each(['Stop', 'SubagentStop', 'TaskCompleted', 'TeammateIdle'] as const)(
+    "onFailure: 'block' still exits 1 on %s, where exit 2 would keep Claude working",
+    async (hook_event_name) => {
+      const hook = createHook({ onFailure: 'block' }).on('*', '*', () => { throw new Error('boom') })
+      const event = { session_id: 's', transcript_path: 't', cwd: '.', hook_event_name } as Parameters<typeof hook.dispatch>[0]
+      expect(await hook.dispatch(event)).toEqual({ exitCode: 1, stdout: '', stderr: `claude-hook: ${hook_event_name} handler failed: boom\n` })
+    },
+  )
+
   test('PreSkillShellCommand routes on the tool that runs the command and blocks with exit 2', async () => {
     const skillCommand = (tool_name: 'Bash' | 'PowerShell', command: string) => ({
       session_id: 's',

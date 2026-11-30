@@ -189,10 +189,15 @@ export interface HookOptions {
   /**
    * What happens when a handler throws or stdin isn't valid JSON.
    * `'continue'` (default): exit 1 — a non-blocking error, the action goes ahead.
-   * `'block'`: exit 2 — fail closed on events that can block (e.g. PreToolUse).
+   * `'block'`: exit 2 — fail closed on events that can block (e.g. PreToolUse); a PermissionRequest
+   * is denied. Stop, SubagentStop, TaskCompleted and TeammateIdle still exit 1.
    */
   onFailure?: 'continue' | 'block'
 }
+
+// Exit 2 on these events means "keep working", so failing closed would loop on a handler that
+// crashes every time — Claude Code's own onFailure: "block" has no effect on them either
+const KEEP_WORKING_EVENTS = new Set(['Stop', 'SubagentStop', 'TaskCompleted', 'TeammateIdle'])
 
 export class HookHandler {
   private registrations: Registration[] = []
@@ -203,9 +208,18 @@ export class HookHandler {
   }
 
   // Never prints accumulated output: with exit 1, valid JSON on stdout still applies
-  // (an earlier handler's allow() would win), so failure must leave stdout empty
-  private fail(message: string): HookResult {
-    return result(this.onFailure === 'block' ? 2 : 1, '', `claude-hook: ${message}\n`)
+  // (an earlier handler's allow() would win), so failure leaves stdout empty or prints only a deny
+  private fail(message: string, eventName?: string): HookResult {
+    const stderr = `claude-hook: ${message}\n`
+    if (this.onFailure !== 'block' || (eventName !== undefined && KEEP_WORKING_EVENTS.has(eventName))) {
+      return result(1, '', stderr)
+    }
+    // Exit 2 isn't read as a decision on PermissionRequest: failing closed takes an explicit deny
+    if (eventName === 'PermissionRequest') {
+      const decision = { behavior: 'deny', message: `claude-hook: ${message}` }
+      return result(0, JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }), stderr)
+    }
+    return result(2, '', stderr)
   }
 
   // A matcher naming exactly one tool (a key of ToolInputMap) types ctx.input for that tool
@@ -294,7 +308,10 @@ export class HookHandler {
       try {
         await reg.handler(ctx)
       } catch (err) {
-        return this.fail(`${event.hook_event_name} handler failed: ${err instanceof Error ? err.message : String(err)}`)
+        return this.fail(
+          `${event.hook_event_name} handler failed: ${err instanceof Error ? err.message : String(err)}`,
+          event.hook_event_name,
+        )
       }
       if (ctx._isBlocked()) break
     }
