@@ -13,7 +13,7 @@
   "author": "Stanislav Kozachenko",
   "repository": {
     "type": "git",
-    "url": "https://github.com/StanislavKozachenko/claude-hook.git"
+    "url": "git+https://github.com/StanislavKozachenko/claude-hook.git"
   },
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -31,7 +31,7 @@
     }
   },
   "bin": {
-    "claude-hook": "./bin/run.js"
+    "claude-hook": "bin/run.js"
   },
   "files": [
     "dist",
