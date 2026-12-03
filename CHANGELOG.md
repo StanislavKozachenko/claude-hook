@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.3.1] - 2026-12-03
+
+### Fixed
+
+- PreSkillShellCommand command_source is optional (#264)
+- report a missing hook script in one line (#263)
+
+---
+
+
 ## [1.3.0] - 2026-11-30
 
 ### Added
