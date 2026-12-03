@@ -721,7 +721,7 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 | Code | Meaning |
 |---|---|
 | `0` | Continue normally |
-| `1` | A handler threw or stdin wasn't JSON (default `onFailure: 'continue'`) — non-blocking error |
+| `1` | A handler threw or stdin wasn't JSON (default `onFailure: 'continue'`), or `claude-hook run` didn't find the script — non-blocking error |
 | `2` | Block the action (stderr message shown in transcript); also a handler failure with `onFailure: 'block'` (see [`createHook`](#createhookoptions) for the two exceptions) |
 
 `ctx.block(reason)` sets exit code 2 automatically.
