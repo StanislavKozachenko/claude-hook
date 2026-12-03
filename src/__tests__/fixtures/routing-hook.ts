@@ -41,6 +41,9 @@ createHook()
     ctx.halt('stopped by policy')
     ctx.block('prompt rejected')
   })
+  .on('PreSkillShellCommand', 'Bash', (ctx) => {
+    if (ctx.command.includes('rm -rf')) ctx.block(`Destructive command blocked in /${ctx.commandName}`)
+  })
   .on('Stop', 'Bash', (ctx) => {
     // Stop has no matcher support: Claude Code ignores the matcher, so this runs on every Stop
     ctx.addContext('stop handler ran')

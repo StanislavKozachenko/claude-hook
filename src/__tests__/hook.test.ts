@@ -47,6 +47,37 @@ describe('run() failure handling', () => {
     expect(blocked.code).toBe(2)
     expect(blocked.stderr).toBe('claude-hook: failed to parse stdin JSON\n')
   })
+
+  const session = { session_id: '60bfe770-f6af-4114-955b-43b6810b96c3', transcript_path: '/tmp/proj/60bfe770.jsonl', cwd: '/tmp/proj' }
+  const prompt = { prompt_id: '9bd74b8b-769a-4978-9a5e-69727e1d6c91', permission_mode: 'default', effort: { level: 'medium' } }
+
+  test("onFailure: 'block' denies a PermissionRequest with exit 0 and only the deny on stdout", () => {
+    const request = JSON.stringify({
+      ...session,
+      ...prompt,
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: `node -e "require('fs').writeFileSync('ran.txt','x')"`, description: 'write marker' },
+    })
+    const message = 'claude-hook: PermissionRequest handler failed: policy check crashed'
+
+    const denied = runHook('failing-hook.ts', request, { HOOK_ON_FAILURE: 'block' })
+    expect(denied.code).toBe(0)
+    // Claude Code (checked with v2.1.335) refuses the call and hands decision.message to Claude as the tool result
+    expect(JSON.parse(denied.stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message } } })
+    expect(denied.stderr).toBe(`${message}\n`)
+
+    expect(runHook('failing-hook.ts', request)).toEqual({ code: 1, stdout: '', stderr: `${message}\n` })
+  })
+
+  test("onFailure: 'block' leaves a failing Stop handler non-blocking, so Claude can stop", () => {
+    const stop = JSON.stringify({ ...session, ...prompt, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'done' })
+    expect(runHook('failing-hook.ts', stop, { HOOK_ON_FAILURE: 'block' })).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: 'claude-hook: Stop handler failed: policy check crashed\n',
+    })
+  })
 })
 
 const event = (fields: Record<string, unknown>) =>
@@ -147,6 +178,38 @@ describe('run() routing, blocking and output', () => {
   test("a '*' event registration receives every event", () => {
     const { stdout } = runHook('routing-hook.ts', event({ hook_event_name: 'Notification', notification_type: 'idle_prompt', message: 'm' }))
     expect(JSON.parse(stdout)).toEqual({ terminalSequence: '\x07' })
+  })
+})
+
+describe('run() on PreSkillShellCommand', () => {
+  // The payload Claude Code v2.1.335 sent for /hook-test, a project skill whose SKILL.md holds two injected commands (ids and paths shortened)
+  const injected = (command: string, n: number) =>
+    JSON.stringify({
+      session_id: '6dbf4127-6f61-4561-aecb-6cee422c0858',
+      transcript_path: '/tmp/proj/6dbf4127.jsonl',
+      cwd: '/tmp/proj',
+      prompt_id: '9bd74b8b-769a-4978-9a5e-69727e1d6c91',
+      permission_mode: 'default',
+      effort: { level: 'medium' },
+      hook_event_name: 'PreSkillShellCommand',
+      tool_name: 'Bash',
+      tool_input: { command },
+      tool_use_id: `b45d1100-3eac-4580-89a9-27db65a49794:inner:preamble-${n}`,
+      command_name: 'hook-test',
+      command_source: 'projectSettings',
+      invoked_by: 'user',
+    })
+
+  test('block() exits 2 with the reason on stderr; Claude reads "[not run: blocked by hook: <reason>]"', () => {
+    expect(runHook('routing-hook.ts', injected("echo 'rm -rf'", 0))).toEqual({
+      code: 2,
+      stdout: '',
+      stderr: 'Destructive command blocked in /hook-test\n',
+    })
+  })
+
+  test('other injected commands run: exit 0 and nothing printed', () => {
+    expect(runHook('routing-hook.ts', injected('echo harmless', 1))).toEqual({ code: 0, stdout: '', stderr: '' })
   })
 })
 

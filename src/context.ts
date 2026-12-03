@@ -395,7 +395,7 @@ export class PreSkillShellCommandContext extends BaseContext {
   get toolUseId(): string { return this.event.tool_use_id }
   /** Skill or command that is loading, e.g. `pr-summary` or `my-plugin:deploy` */
   get commandName(): string { return this.event.command_name }
-  get commandSource(): string { return this.event.command_source }
+  get commandSource(): string | undefined { return this.event.command_source }
   get invokedBy(): 'user' | 'claude' | 'other' { return this.event.invoked_by }
 
   /** The command doesn't run; the skill still loads, and Claude reads `[not run: blocked by hook: <reason>]` in its place. */

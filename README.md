@@ -321,7 +321,7 @@ hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => {
   ctx.command        // the shell command as it would run
   ctx.toolUseId      // ID of this command (it names no tool call in the transcript)
   ctx.commandName    // skill or command that is loading, e.g. 'pr-summary' or 'my-plugin:deploy'
-  ctx.commandSource  // e.g. 'userSettings' | 'projectSettings' | 'policySettings' | 'plugin' | 'builtin'
+  ctx.commandSource  // e.g. 'userSettings' | 'projectSettings' | 'policySettings' | 'plugin' | 'builtin', may be undefined
   ctx.invokedBy      // 'user' | 'claude' | 'other'
   const reason = policy(ctx.command)
   if (reason) ctx.block(reason)  // exit 2: the command doesn't run, the skill loads without its output

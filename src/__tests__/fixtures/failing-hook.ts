@@ -9,4 +9,13 @@ createHook({ onFailure })
   .on('PreToolUse', 'Bash', async () => {
     throw new Error('policy check crashed')
   })
+  .on('PermissionRequest', 'Bash', (ctx) => {
+    ctx.allow()
+  })
+  .on('PermissionRequest', 'Bash', () => {
+    throw new Error('policy check crashed')
+  })
+  .on('Stop', '*', () => {
+    throw new Error('policy check crashed')
+  })
   .run()
