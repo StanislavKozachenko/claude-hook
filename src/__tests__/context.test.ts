@@ -541,6 +541,11 @@ describe('PreSkillShellCommandContext', () => {
     expect(ctx.permissionMode).toBe('default')
   })
 
+  test('commandSource is undefined when omitted', () => {
+    const { command_source, ...rest } = event
+    expect(new PreSkillShellCommandContext(rest).commandSource).toBeUndefined()
+  })
+
   test('block sets _blocked and leaves the JSON output empty', () => {
     const ctx = new PreSkillShellCommandContext(event)
     ctx.block('no network in skills')

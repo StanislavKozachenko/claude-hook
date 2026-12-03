@@ -277,7 +277,7 @@ export interface PreSkillShellCommandEvent extends BaseEvent {
   /** Skill or command that is loading, e.g. `pr-summary` or `my-plugin:deploy` */
   command_name: string
   /** e.g. userSettings | projectSettings | policySettings | plugin | builtin */
-  command_source: string
+  command_source?: string
   invoked_by: 'user' | 'claude' | 'other'
 }
 

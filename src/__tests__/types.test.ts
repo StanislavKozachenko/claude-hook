@@ -37,6 +37,8 @@ hook.on('Stop', '*', (ctx) => { ctx.suppress() })
 // @ts-expect-error — retry() belongs to PermissionDeniedContext now
 hook.on('PreToolUse', '*', (ctx) => { ctx.retry() })
 hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => { const command: string = ctx.command; ctx.block(command) })
+// @ts-expect-error — command_source is optional in the payload
+hook.on('PreSkillShellCommand', '*', (ctx) => { const source: string = ctx.commandSource; void source })
 // @ts-expect-error — PreSkillShellCommand can only block: nothing to allow
 hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.allow() })
 // @ts-expect-error — nor can it rewrite the command
