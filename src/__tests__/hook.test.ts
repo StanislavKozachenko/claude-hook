@@ -49,6 +49,15 @@ describe('run() failure handling', () => {
   })
 })
 
+describe('claude-hook run', () => {
+  test('a missing hook script is reported in one line, as a non-blocking error', () => {
+    const { code, stdout, stderr } = runHook('no-such-hook.ts', bashEvent)
+    expect(code).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr).toBe(`claude-hook: hook script not found: ${fixture('no-such-hook.ts')}\n`)
+  })
+})
+
 const event = (fields: Record<string, unknown>) =>
   JSON.stringify({ session_id: 's', transcript_path: 't', cwd: '.', tool_use_id: 'tu1', ...fields })
 const toolEvent = (tool_name: string, tool_input: Record<string, unknown>) =>
