@@ -401,6 +401,19 @@ describe('dispatch()', () => {
     expect(await hook.dispatch(skillCommand('PowerShell', 'rm -rf build'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
   })
 
+  test('PostToolUse block() exits 2 with the reason for Claude and keeps the JSON output', async () => {
+    const hook = createHook().on('PostToolUse', 'Edit', (ctx) => {
+      ctx.addContext('lint ran')
+      ctx.block('lint failed: unused variable in a.ts')
+    })
+    const edited = { session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'PostToolUse' as const, tool_name: 'Edit', tool_input: { file_path: 'a.ts', old_string: 'a', new_string: 'b' }, tool_use_id: 'tu1', tool_response: {} }
+    expect(await hook.dispatch(edited)).toEqual({
+      exitCode: 2,
+      stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'lint ran' } }),
+      stderr: 'lint failed: unused variable in a.ts\n',
+    })
+  })
+
   test('plain-text events return their text on stdout', async () => {
     const hook = createHook().on('WorktreeCreate', '*', (ctx) => ctx.provideWorktreePath('/wt/x'))
     const result = await hook.dispatch({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'WorktreeCreate', name: 'x' })

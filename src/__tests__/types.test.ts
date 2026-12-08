@@ -44,6 +44,7 @@ hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.allow() })
 // @ts-expect-error — nor can it rewrite the command
 hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.modify({ command: 'true' }) })
 hook.on('WorktreeRemove', '*', (ctx) => { ctx.block('keep it') })
+hook.on('PostToolUse', 'Edit', (ctx) => { ctx.block(`lint failed in ${ctx.input.file_path}`) })
 hook.on('PreCompact', '*', (ctx) => { ctx.addInstructions('keep TODOs') })
 
 // '*' gets the shared BaseContext

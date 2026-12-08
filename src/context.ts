@@ -261,6 +261,15 @@ export class PostToolUseContext<T extends ToolInput = ToolInput> extends BaseCon
   get durationMs(): number | undefined { return this.event.duration_ms }
   get mcpServer(): McpServerProvenance | undefined { return this.event.mcp_server }
 
+  /**
+   * Exit 2: Claude sees `reason` next to the tool result, as a hook error. The tool has already run
+   * (or failed), so nothing is undone and Claude still gets the original output.
+   */
+  block(reason: string): void {
+    this._blocked = true
+    this._blockReason = reason
+  }
+
   addContext(text: string): void {
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
