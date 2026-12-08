@@ -100,13 +100,29 @@ One script can handle multiple event types — register as many `hook.on()` call
 
 ### Fail closed
 
-By default, when a hook fails (it crashes, times out, or can't even start), Claude Code goes ahead with the action, so a broken policy script lets everything through. For policy hooks, add `"onFailure": "block"` to the hook entry (Claude Code v2.1.295+):
+**The default is fail open.** When a hook fails, Claude Code goes ahead with the action, and so does claude-hook: a handler that throws exits 1, a non-blocking error. A broken policy script then lets everything through. For policy hooks, turn on both switches:
 
 ```json
 { "type": "command", "command": "npx claude-hook run ${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts", "onFailure": "block" }
 ```
 
-A failure then acts like exit code 2 on that event (a `PreToolUse` failure blocks the tool call, a `PermissionRequest` failure denies it). This covers a handler that throws (claude-hook exits 1), and also what claude-hook can't catch itself: a timeout, a missing script, or `npx` failing to start. It has no effect on `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`, or `async` hooks. On older Claude Code versions, use [`createHook({ onFailure: 'block' })`](#createhookoptions) instead, which covers handler errors only.
+```ts
+createHook({ onFailure: 'block' })
+```
+
+`"onFailure": "block"` in settings.json (Claude Code v2.1.295+) makes Claude Code treat any failed run as a block; [`createHook({ onFailure: 'block' })`](#createhookoptions) makes claude-hook exit 2 by itself, which also works on older versions. What each one covers:
+
+| What goes wrong | Default | `"onFailure": "block"` in settings.json | `createHook({ onFailure: 'block' })` |
+|---|---|---|---|
+| A handler throws or rejects, also from a timer or a promise nobody awaited | exit 1 — action goes ahead | blocked | exit 2 — blocked |
+| A handler awaits a promise that never settles | exit 1 — action goes ahead | blocked | exit 2 — blocked |
+| stdin is empty or isn't a hook event | exit 1 — action goes ahead | blocked | exit 2 — blocked |
+| The script is missing, doesn't compile, or an import fails | exit 1 — action goes ahead | blocked | not covered: your script never ran |
+| The hook times out, or `npx` can't start | action goes ahead | blocked | not covered |
+
+"Blocked" is what exit code 2 does on that event: a `PreToolUse` failure blocks the tool call, a `UserPromptSubmit` failure rejects the prompt, and a `PermissionRequest` failure denies the request. Neither switch has an effect on `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle` (a failure there never keeps Claude working), nor on events that can't block, nor on `async` hooks.
+
+An event claude-hook doesn't know yet — one a newer Claude Code adds — is not a failure: handlers registered for `'*'` get a `GenericContext`, and with no matching handler the hook exits 0.
 
 ## API
 
@@ -114,13 +130,13 @@ A failure then acts like exit code 2 on that event (a `PreToolUse` failure block
 
 Returns a `HookHandler` instance.
 
-- **`options.onFailure`** — what happens when a handler throws or stdin isn't valid JSON:
+- **`options.onFailure`** — what happens when a handler fails (it throws, rejects, or never finishes) or stdin isn't a hook event:
   - `'continue'` (default) — exit 1, a non-blocking error: the action goes ahead
   - `'block'` — exit 2: fail closed on events that can block, e.g. a `PreToolUse` policy check that crashes blocks the tool call. Two exceptions, the same ones Claude Code's own `"onFailure": "block"` makes:
     - `PermissionRequest` — exit 2 isn't a decision there, so the failure prints a `deny` decision (exit 0) and the request is denied
     - `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` — still exit 1: exit 2 would send Claude back to work each time a broken handler ran
 
-Either way a one-line `claude-hook: ...` message goes to stderr (on a denied `PermissionRequest` it is also the deny message), and output set by earlier handlers is discarded.
+Either way a one-line `claude-hook: ...` message goes to stderr (on a denied `PermissionRequest` it is also the deny message), and output set by earlier handlers is discarded. See [Fail closed](#fail-closed) for what this covers and what only settings.json can.
 
 ```ts
 createHook({ onFailure: 'block' })
@@ -153,6 +169,8 @@ Reads stdin, routes to matching handlers, writes output, exits. Call once at the
 Every handler that matches an event runs in registration order on one shared `ctx`, and their output merges into a single JSON object. `ctx.block()` stops the chain; output set before it is still printed, since Claude Code reads JSON on exit 2 too — so `suppressOriginalPrompt()`, `halt()` and `setSystemMessage()` work alongside a block, but no field (not even `allow()`) lets a blocked action through. The exception runs the other way: on `Stop`, `SubagentStop`, `TeammateIdle` and `TaskCompleted`, `halt()` wins over `block()` — Claude (or the teammate) stops instead of continuing. Setters like `setTitle()` keep the last call; `addContext()` appends, so each handler's text reaches Claude (joined with newlines).
 
 Conflicting decisions resolve the way Claude Code resolves them across separate hooks, so a later handler can't loosen an earlier one's verdict: `defer()` > `ask()` > `allow()` on `PreToolUse` (and `ask()` > `allow()` on `PreModelSwitch`), on `PermissionRequest` a `deny()` stands against a later `allow()`, and on `Elicitation` a `decline()` overrides `accept()`/`cancel()`.
+
+Don't worry about `console.log()` in a handler: Claude Code reads stdout as JSON only when the JSON object is alone there, so `run()` holds back what handlers print. If the hook has output of its own (a decision, context, a plain-text path), the printed text goes to stderr instead, where it shows up in the debug log; otherwise it passes through unchanged, as plain-text stdout. Use `console.error()` for logging.
 
 ### `hook.dispatch(event)`
 
@@ -721,7 +739,7 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 | Code | Meaning |
 |---|---|
 | `0` | Continue normally |
-| `1` | A handler threw or stdin wasn't JSON (default `onFailure: 'continue'`), or `claude-hook run` didn't find the script — non-blocking error |
+| `1` | A handler failed or stdin wasn't a hook event (default `onFailure: 'continue'`), or `claude-hook run` didn't find the script — non-blocking error |
 | `2` | Block the action (stderr message shown in transcript); also a handler failure with `onFailure: 'block'` (see [`createHook`](#createhookoptions) for the two exceptions) |
 
 `ctx.block(reason)` sets exit code 2 automatically.
