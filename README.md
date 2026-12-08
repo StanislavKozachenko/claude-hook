@@ -8,9 +8,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/StanislavKozachenko/claude-hook/blob/main/LICENSE)
 [![Node.js](https://img.shields.io/node/v/claude-hook)](https://nodejs.org)
 
-TypeScript middleware framework for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) command hooks.
+TypeScript middleware framework for [Claude Code](https://code.claude.com/docs/en/overview) command [hooks](https://code.claude.com/docs/en/hooks).
 
-Instead of writing raw shell scripts that parse JSON with `jq` and manage exit codes manually, you write typed TypeScript handlers.
+Instead of writing raw shell scripts that parse JSON with `jq` and manage exit codes manually, you write typed TypeScript handlers: one script, a handler per event, with every hook event's input and output typed.
 
 ```ts
 import { createHook } from 'claude-hook'

@@ -5,9 +5,16 @@
   "keywords": [
     "claude",
     "claude-code",
+    "claude-code-hooks",
     "hooks",
+    "hook",
     "middleware",
-    "anthropic"
+    "anthropic",
+    "typescript",
+    "pretooluse",
+    "ai-agent",
+    "coding-agent",
+    "automation"
   ],
   "license": "MIT",
   "author": "Stanislav Kozachenko",
@@ -15,6 +22,12 @@
     "type": "git",
     "url": "git+https://github.com/StanislavKozachenko/claude-hook.git"
   },
+  "homepage": "https://github.com/StanislavKozachenko/claude-hook#readme",
+  "bugs": {
+    "url": "https://github.com/StanislavKozachenko/claude-hook/issues"
+  },
+  "type": "commonjs",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
