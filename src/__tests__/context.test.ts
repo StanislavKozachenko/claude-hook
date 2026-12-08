@@ -423,6 +423,18 @@ describe('PostToolUseContext', () => {
   })
 })
 
+describe('PostToolUseContext.block()', () => {
+  test('sets the block reason on PostToolUse and PostToolUseFailure', () => {
+    const failure: PostToolUseFailureEvent = { ...baseEvent, hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'npm test' }, error: 'exit 1' }
+    for (const event of [postToolEvent, failure]) {
+      const ctx = new PostToolUseContext(event)
+      ctx.block('tests must pass before the next edit')
+      expect(ctx._isBlocked()).toBe(true)
+      expect(ctx._getBlockReason()).toBe('tests must pass before the next edit')
+    }
+  })
+})
+
 describe('UserPromptSubmitContext', () => {
   test('block sets _blocked', () => {
     const ctx = new UserPromptSubmitContext(promptEvent)

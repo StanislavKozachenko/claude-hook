@@ -263,13 +263,14 @@ hook.on('PostToolUse', 'Bash', (ctx) => {
   ctx.durationMs   // execution time in ms
   ctx.mcpServer    // { name, source } when the tool belongs to an MCP server, else undefined
   ctx.addContext('feedback for Claude')
+  ctx.block('lint failed: ...')  // exit 2: Claude sees the reason as a hook error next to the tool result; the tool already ran
   ctx.setClassifierContext('user confirmed this destination')  // seen by the auto-mode permission classifier
   ctx.setUpdatedToolOutput({ redacted: true })     // replaces the output sent to the model (any tool)
   ctx.setUpdatedMCPToolOutput({ redacted: true })  // same, but MCP tools only — prefer setUpdatedToolOutput
 })
 ```
 
-> On `PostToolUseFailure`, only `addContext()` has an effect: Claude Code can't rewrite a failed
+> On `PostToolUseFailure`, only `addContext()` and `block()` have an effect: Claude Code can't rewrite a failed
 > call's output, so `setUpdatedToolOutput()`, `setUpdatedMCPToolOutput()` and `setClassifierContext()` are ignored.
 
 ### `UserPromptSubmitContext`
@@ -682,8 +683,8 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 | Event | When it fires | Blockable | Context class |
 |---|---|---|---|
 | `PreToolUse` | Before any tool call | yes | `PreToolUseContext` |
-| `PostToolUse` | After successful tool call | no | `PostToolUseContext` |
-| `PostToolUseFailure` | After failed tool call | no | `PostToolUseContext` |
+| `PostToolUse` | After successful tool call | no — `block()` sends feedback to Claude | `PostToolUseContext` |
+| `PostToolUseFailure` | After failed tool call | no — `block()` sends feedback to Claude | `PostToolUseContext` |
 | `PostToolBatch` | After a batch of tool calls | yes | `PostToolBatchContext` |
 | `PermissionRequest` | When permission dialog shows | via `decision`, not exit code | `PermissionRequestContext` |
 | `PermissionDenied` | After auto mode denies a tool call | no | `PermissionDeniedContext` |
