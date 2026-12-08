@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.4.0] - 2026-12-08
+
+### Added
+
+- add block() to send feedback to Claude (#273)
+
+### Fixed
+
+- keep a deny() when a later handler calls allow() (#272)
+- a handler that hangs, crashes outside the chain, or prints to stdout no longer loses the decision (#271)
+
+### Changed
+
+- package metadata for npm and README intro links (#275)
+- start the hook with node --import tsx instead of the tsx CLI (#274)
+
+---
+
+
 ## [1.3.1] - 2026-12-03
 
 ### Fixed
