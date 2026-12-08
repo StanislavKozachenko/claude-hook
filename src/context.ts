@@ -229,7 +229,9 @@ export class PermissionRequestContext<T extends ToolInput = ToolInput> extends B
   get permissionSuggestions(): PermissionUpdate[] | undefined { return this.event.permission_suggestions }
   get mcpServer(): McpServerProvenance | undefined { return this.event.mcp_server }
 
+  /** Grants the permission. Ignored after a `deny()`: a later handler can't loosen an earlier one's verdict. */
   allow(options?: { updatedInput?: Record<string, unknown>; updatedPermissions?: PermissionUpdate[] }): void {
+    if (this._output.hookSpecificOutput?.decision?.behavior === 'deny') return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
       hookEventName: 'PermissionRequest',
@@ -258,6 +260,15 @@ export class PostToolUseContext<T extends ToolInput = ToolInput> extends BaseCon
   get isInterrupt(): boolean | undefined { return 'is_interrupt' in this.event ? this.event.is_interrupt : undefined }
   get durationMs(): number | undefined { return this.event.duration_ms }
   get mcpServer(): McpServerProvenance | undefined { return this.event.mcp_server }
+
+  /**
+   * Exit 2: Claude sees `reason` next to the tool result, as a hook error. The tool has already run
+   * (or failed), so nothing is undone and Claude still gets the original output.
+   */
+  block(reason: string): void {
+    this._blocked = true
+    this._blockReason = reason
+  }
 
   addContext(text: string): void {
     this._output.hookSpecificOutput = {

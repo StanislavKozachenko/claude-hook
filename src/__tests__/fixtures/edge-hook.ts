@@ -1,0 +1,33 @@
+import { createHook } from '../../index.js'
+
+const onFailure = process.env['HOOK_ON_FAILURE'] as 'continue' | 'block' | undefined
+const mode = process.env['HOOK_MODE']
+
+createHook({ onFailure })
+  .on('PreToolUse', 'Bash', async (ctx) => {
+    if (mode === 'never-settles') await new Promise(() => {})
+    if (mode === 'floating-rejection') void Promise.reject(new Error('floating boom'))
+    if (mode === 'late-throw') {
+      setTimeout(() => {
+        throw new Error('late boom')
+      }, 0)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (mode === 'prints-and-asks') {
+      console.log('debug: checking', ctx.toolName)
+      ctx.ask('please confirm')
+    }
+    if (mode === 'prints-and-throws') {
+      console.log('debug: about to crash')
+      throw new Error('policy check crashed')
+    }
+    if (mode === 'prints-and-exits') {
+      console.log(JSON.stringify({ systemMessage: 'printed by hand' }))
+      process.exit(0)
+    }
+    if (mode === undefined) ctx.allow()
+  })
+  .on('SessionStart', '*', () => {
+    console.log('plain context for Claude')
+  })
+  .run()

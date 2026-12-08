@@ -351,6 +351,24 @@ describe('PermissionRequestContext', () => {
   })
 })
 
+describe('PermissionRequestContext with several handlers', () => {
+  const event: PermissionRequestEvent = { ...baseEvent, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf build' } }
+
+  test('allow() after deny() keeps the deny', () => {
+    const ctx = new PermissionRequestContext(event)
+    ctx.deny('not in this repo')
+    ctx.allow({ updatedInput: { command: 'true' } })
+    expect(ctx._getOutput().hookSpecificOutput?.decision).toEqual({ behavior: 'deny', message: 'not in this repo', interrupt: undefined })
+  })
+
+  test('deny() after allow() replaces the allow', () => {
+    const ctx = new PermissionRequestContext(event)
+    ctx.allow()
+    ctx.deny('second handler says no')
+    expect(ctx._getOutput().hookSpecificOutput?.decision).toMatchObject({ behavior: 'deny', message: 'second handler says no' })
+  })
+})
+
 describe('PostToolUseContext', () => {
   test('output accessor returns tool_response', () => {
     const ctx = new PostToolUseContext(postToolEvent)
@@ -420,6 +438,18 @@ describe('PostToolUseContext', () => {
   test('mcpServer accessor returns name/source when present', () => {
     const ctx = new PostToolUseContext({ ...postToolEvent, mcp_server: { name: 'github', source: 'project' } })
     expect(ctx.mcpServer).toEqual({ name: 'github', source: 'project' })
+  })
+})
+
+describe('PostToolUseContext.block()', () => {
+  test('sets the block reason on PostToolUse and PostToolUseFailure', () => {
+    const failure: PostToolUseFailureEvent = { ...baseEvent, hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'npm test' }, error: 'exit 1' }
+    for (const event of [postToolEvent, failure]) {
+      const ctx = new PostToolUseContext(event)
+      ctx.block('tests must pass before the next edit')
+      expect(ctx._isBlocked()).toBe(true)
+      expect(ctx._getBlockReason()).toBe('tests must pass before the next edit')
+    }
   })
 })
 

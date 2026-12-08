@@ -3,6 +3,7 @@
 const { spawnSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
+const { pathToFileURL } = require('url')
 
 const subcommand = process.argv[2]
 const file = process.argv[3]
@@ -20,17 +21,23 @@ if (!fs.existsSync(script)) {
   process.exit(1)
 }
 
-let tsxCli
+// `node --import tsx <script>` is what the tsx CLI itself starts: going there directly saves a
+// node process on every hook call. Node without module.register() (< 18.19, 20.0-20.5) can't
+// load tsx that way and still goes through the CLI
+let args
 try {
-  const tsxPkg = require.resolve('tsx/package.json')
-  // tsx bin entry: "tsx": "dist/cli.mjs"
-  tsxCli = path.join(path.dirname(tsxPkg), 'dist', 'cli.mjs')
+  if (typeof require('module').register === 'function') {
+    args = ['--import', pathToFileURL(require.resolve('tsx')).href, script]
+  } else {
+    // tsx bin entry: "tsx": "dist/cli.mjs"
+    args = [path.join(path.dirname(require.resolve('tsx/package.json')), 'dist', 'cli.mjs'), script]
+  }
 } catch {
   process.stderr.write('tsx is not found. Try reinstalling claude-hook.\n')
   process.exit(1)
 }
 
-const result = spawnSync(process.execPath, [tsxCli, script], {
+const result = spawnSync(process.execPath, args, {
   stdio: 'inherit',
   env: process.env,
 })
