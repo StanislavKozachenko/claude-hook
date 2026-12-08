@@ -81,6 +81,16 @@ describe('run() failure handling', () => {
 })
 
 describe('claude-hook run', () => {
+  const context = (text: string) => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: text } })
+
+  test('runs an ES module script with top-level await as the entry point', () => {
+    expect(runHook('esm-hook.mts', bashEvent)).toEqual({ code: 0, stdout: context('argv1=true'), stderr: '' })
+  })
+
+  test('runs a CommonJS script as the main module', () => {
+    expect(runHook('cjs-hook.ts', bashEvent)).toEqual({ code: 0, stdout: context('argv1=true'), stderr: '' })
+  })
+
   test('a missing hook script is reported in one line, as a non-blocking error', () => {
     const { code, stdout, stderr } = runHook('no-such-hook.ts', bashEvent)
     expect(code).toBe(1)

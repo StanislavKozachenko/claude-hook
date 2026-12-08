@@ -108,6 +108,29 @@ By default, when a hook fails (it crashes, times out, or can't even start), Clau
 
 A failure then acts like exit code 2 on that event (a `PreToolUse` failure blocks the tool call, a `PermissionRequest` failure denies it). This covers a handler that throws (claude-hook exits 1), and also what claude-hook can't catch itself: a timeout, a missing script, or `npx` failing to start. It has no effect on `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`, or `async` hooks. On older Claude Code versions, use [`createHook({ onFailure: 'block' })`](#createhookoptions) instead, which covers handler errors only.
 
+### Performance
+
+Claude Code starts the hook process on every matching event and waits for it, so on `PreToolUse` or `PostToolUse` the start-up time is paid on each tool call. The library itself adds a few milliseconds; nearly all of the time is how the script is launched. Median cold start of a one-handler hook (Linux, Node 22):
+
+| Command in settings.json | Start-up |
+|---|---|
+| `npx claude-hook run .claude/hooks/index.ts` | ~600 ms |
+| `node node_modules/claude-hook/bin/run.js run .claude/hooks/index.ts` | ~300 ms |
+| `node .claude/hooks/index.ts` — Node's own type stripping, Node 22.18+ | ~90 ms |
+| `node .claude/hooks/index.mjs` — plain or precompiled JavaScript | ~45 ms |
+
+`npx` is the convenient default and costs about as much again as running the hook. For hooks on hot events, call the installed package directly, with [exec form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form) so no shell starts either:
+
+```json
+{
+  "type": "command",
+  "command": "node",
+  "args": ["${CLAUDE_PROJECT_DIR}/node_modules/claude-hook/bin/run.js", "run", "${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts"]
+}
+```
+
+`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is)); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
+
 ## API
 
 ### `createHook(options?)`
