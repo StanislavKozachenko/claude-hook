@@ -171,6 +171,51 @@ async function exit(code: number, stdout = '', stderr = ''): Promise<never> {
   process.exit(code)
 }
 
+function readStdin(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    process.stdin
+      .on('data', (chunk: Buffer | string) => chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk))
+      .on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+      .on('error', reject)
+  })
+}
+
+// For the failure message and the per-event onFailure rules, before dispatch() has parsed anything
+function peekEventName(raw: string): string | undefined {
+  try {
+    const name = (JSON.parse(raw.replace(/^\uFEFF/, '')) as { hook_event_name?: unknown } | null)?.hook_event_name
+    return typeof name === 'string' ? name : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Anything a handler prints on stdout (console.log) lands next to the JSON output, and Claude Code
+// then reads the whole of stdout as plain text: the decision is lost. Hold it back until the result is known
+function captureStdout(): () => string {
+  const original = process.stdout.write
+  let captured = ''
+  process.stdout.write = ((chunk: string | Uint8Array, encoding?: unknown, callback?: unknown): boolean => {
+    captured += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8')
+    const done = typeof encoding === 'function' ? encoding : callback
+    if (typeof done === 'function') process.nextTick(done as () => void)
+    return true
+  }) as typeof process.stdout.write
+  return () => {
+    process.stdout.write = original
+    return captured
+  }
+}
+
+// The library's own stdout wins; what handlers printed moves to stderr. With nothing of its own to
+// print, the handlers' text passes through (plain-text stdout is context on SessionStart and others)
+function withHandlerOutput(res: HookResult, printed: string, failed: boolean): HookResult {
+  if (!printed) return res
+  if (!res.stdout && !failed) return { ...res, stdout: printed }
+  return { ...res, stderr: `${res.stderr}claude-hook: handler output on stdout moved to stderr to keep the hook output valid:\n${printed}` }
+}
+
 /** What a hook run produces: the exit code and the text written to stdout and stderr. */
 export interface HookResult {
   /** 0 = success, 1 = non-blocking error, 2 = block. */
@@ -179,6 +224,10 @@ export interface HookResult {
   stdout: string
   /** The block reason or failure message, or ''. */
   stderr: string
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 function result(exitCode: 0 | 1 | 2, stdout = '', stderr = ''): HookResult {
@@ -202,6 +251,8 @@ const KEEP_WORKING_EVENTS = new Set(['Stop', 'SubagentStop', 'TaskCompleted', 'T
 export class HookHandler {
   private registrations: Registration[] = []
   private readonly onFailure: 'continue' | 'block'
+  // Whether the last dispatch() ended in fail(): run() then keeps handler output off stdout
+  private failed = false
 
   constructor(options: HookOptions = {}) {
     this.onFailure = options.onFailure ?? 'continue'
@@ -210,6 +261,7 @@ export class HookHandler {
   // Never prints accumulated output: with exit 1, valid JSON on stdout still applies
   // (an earlier handler's allow() would win), so failure leaves stdout empty or prints only a deny
   private fail(message: string, eventName?: string): HookResult {
+    this.failed = true
     const stderr = `claude-hook: ${message}\n`
     if (this.onFailure !== 'block' || (eventName !== undefined && KEEP_WORKING_EVENTS.has(eventName))) {
       return result(1, '', stderr)
@@ -274,10 +326,14 @@ export class HookHandler {
    * Accepts the event object or its raw JSON text.
    */
   async dispatch(input: AnyEvent | string): Promise<HookResult> {
+    this.failed = false
     let event: AnyEvent
     if (typeof input === 'string') {
+      // A BOM (PowerShell pipes add one) isn't JSON whitespace
+      const text = input.replace(/^\uFEFF/, '')
+      if (text.trim() === '') return this.fail('stdin is empty, expected the hook event JSON')
       try {
-        event = JSON.parse(input) as AnyEvent
+        event = JSON.parse(text) as AnyEvent
       } catch {
         return this.fail('failed to parse stdin JSON')
       }
@@ -308,10 +364,7 @@ export class HookHandler {
       try {
         await reg.handler(ctx)
       } catch (err) {
-        return this.fail(
-          `${event.hook_event_name} handler failed: ${err instanceof Error ? err.message : String(err)}`,
-          event.hook_event_name,
-        )
+        return this.fail(`${event.hook_event_name} handler failed: ${errorMessage(err)}`, event.hook_event_name)
       }
       if (ctx._isBlocked()) break
     }
@@ -333,12 +386,47 @@ export class HookHandler {
   async run(): Promise<void> {
     let raw: string
     try {
-      raw = fs.readFileSync(0, 'utf8')
-    } catch {
-      process.exit(0)
+      raw = await readStdin()
+    } catch (err) {
+      const { exitCode, stdout, stderr } = this.fail(`failed to read stdin: ${errorMessage(err)}`)
+      return exit(exitCode, stdout, stderr)
     }
-    const { exitCode, stdout, stderr } = await this.dispatch(raw)
-    return exit(exitCode, stdout, stderr)
+
+    const eventName = peekEventName(raw)
+    const release = captureStdout()
+    let finished = false
+    const finish = (res: HookResult, failed: boolean): Promise<never> => {
+      finished = true
+      const { exitCode, stdout, stderr } = withHandlerOutput(res, release(), failed)
+      return exit(exitCode, stdout, stderr)
+    }
+    // Failures dispatch() can't see, which would otherwise end the process with exit 0 and no output,
+    // or with a stack trace and exit 1 whatever onFailure says
+    const abort = (message: string): void => {
+      if (!finished) void finish(this.fail(message, eventName), true)
+    }
+    const label = eventName ?? 'hook'
+    process.on('uncaughtException', (err) => abort(`${label} handler failed: ${errorMessage(err)}`))
+    process.on('unhandledRejection', (err) => abort(`${label} handler failed: ${errorMessage(err)}`))
+    // The event loop ran dry while a handler was still pending: a promise it awaits never settles
+    process.on('beforeExit', () => abort(`${label} handler never finished: a promise it awaits never settles`))
+
+    // A handler that calls process.exit() itself still gets what it printed onto stdout
+    process.on('exit', () => {
+      if (finished) return
+      const printed = release()
+      try {
+        if (printed) fs.writeSync(1, printed)
+      } catch {
+        // stdout is gone: nothing left to do while exiting
+      }
+    })
+
+    const res = await this.dispatch(raw)
+    // One turn of the event loop, so a rejection nobody awaited surfaces before the result is final
+    await new Promise((resolve) => setImmediate(resolve))
+    if (finished) return
+    return finish(res, this.failed)
   }
 }
 
