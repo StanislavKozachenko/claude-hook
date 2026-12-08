@@ -80,6 +80,68 @@ describe('run() failure handling', () => {
   })
 })
 
+describe('run() failures outside the handler chain', () => {
+  const edge = (mode: string, onFailure?: string) =>
+    runHook('edge-hook.ts', bashEvent, { HOOK_MODE: mode, ...(onFailure ? { HOOK_ON_FAILURE: onFailure } : {}) })
+
+  test('a handler awaiting a promise that never settles is a failure, not a silent exit 0', () => {
+    const stderr = 'claude-hook: PreToolUse handler never finished: a promise it awaits never settles\n'
+    expect(edge('never-settles')).toEqual({ code: 1, stdout: '', stderr })
+    expect(edge('never-settles', 'block')).toEqual({ code: 2, stdout: '', stderr })
+  })
+
+  test('an unhandled rejection follows onFailure and discards the output', () => {
+    const stderr = 'claude-hook: PreToolUse handler failed: floating boom\n'
+    expect(edge('floating-rejection')).toEqual({ code: 1, stdout: '', stderr })
+    expect(edge('floating-rejection', 'block')).toEqual({ code: 2, stdout: '', stderr })
+  })
+
+  test('an exception thrown from a timer follows onFailure, in one line', () => {
+    const stderr = 'claude-hook: PreToolUse handler failed: late boom\n'
+    expect(edge('late-throw')).toEqual({ code: 1, stdout: '', stderr })
+    expect(edge('late-throw', 'block')).toEqual({ code: 2, stdout: '', stderr })
+  })
+
+  test('empty stdin and a BOM before the JSON', () => {
+    expect(runHook('edge-hook.ts', '')).toEqual({ code: 1, stdout: '', stderr: 'claude-hook: stdin is empty, expected the hook event JSON\n' })
+    const withBom = runHook('edge-hook.ts', `\uFEFF${bashEvent.replace(/,/g, ',\r\n')}\r\n`)
+    expect(withBom.code).toBe(0)
+    expect(JSON.parse(withBom.stdout).hookSpecificOutput.permissionDecision).toBe('allow')
+  })
+})
+
+describe('run() when a handler prints to stdout', () => {
+  const moved = 'claude-hook: handler output on stdout moved to stderr to keep the hook output valid:\n'
+
+  test('the JSON output stays alone on stdout, so the decision still applies', () => {
+    const { code, stdout, stderr } = runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'prints-and-asks' })
+    expect(code).toBe(0)
+    expect(JSON.parse(stdout).hookSpecificOutput).toEqual({ hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'please confirm' })
+    expect(stderr).toBe(`${moved}debug: checking Bash\n`)
+  })
+
+  test('with no output of its own, the text passes through as plain stdout', () => {
+    const start = JSON.stringify({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'SessionStart', source: 'startup' })
+    expect(runHook('edge-hook.ts', start)).toEqual({ code: 0, stdout: 'plain context for Claude\n', stderr: '' })
+  })
+
+  test('a failure keeps stdout empty', () => {
+    expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'prints-and-throws' })).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: `claude-hook: PreToolUse handler failed: policy check crashed\n${moved}debug: about to crash\n`,
+    })
+  })
+
+  test('a handler that prints and exits by itself keeps its stdout', () => {
+    expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'prints-and-exits' })).toEqual({
+      code: 0,
+      stdout: '{"systemMessage":"printed by hand"}\n',
+      stderr: '',
+    })
+  })
+})
+
 describe('claude-hook run', () => {
   test('a missing hook script is reported in one line, as a non-blocking error', () => {
     const { code, stdout, stderr } = runHook('no-such-hook.ts', bashEvent)
