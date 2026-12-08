@@ -229,7 +229,9 @@ export class PermissionRequestContext<T extends ToolInput = ToolInput> extends B
   get permissionSuggestions(): PermissionUpdate[] | undefined { return this.event.permission_suggestions }
   get mcpServer(): McpServerProvenance | undefined { return this.event.mcp_server }
 
+  /** Grants the permission. Ignored after a `deny()`: a later handler can't loosen an earlier one's verdict. */
   allow(options?: { updatedInput?: Record<string, unknown>; updatedPermissions?: PermissionUpdate[] }): void {
+    if (this._output.hookSpecificOutput?.decision?.behavior === 'deny') return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
       hookEventName: 'PermissionRequest',
