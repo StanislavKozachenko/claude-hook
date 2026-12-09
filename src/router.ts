@@ -27,14 +27,15 @@ const MODEL_SWITCH_EVENTS = new Set(['PreModelSwitch', 'PostModelSwitch'])
 export function ignoresMatcher(event: Record<string, unknown>): boolean {
   const name = event['hook_event_name'] as string
   if (MATCHERLESS_EVENTS.has(name)) return true
-  if (MODEL_SWITCH_EVENTS.has(name)) return canonicalModelName((event['to_model'] as string) ?? '') === undefined
+  if (MODEL_SWITCH_EVENTS.has(name)) return canonicalModelName(event['to_model']) === undefined
   return false
 }
 
 // Model-switch matchers compare against the canonical model name, so every spelling of one model
 // matches it: a [1m] suffix, a dated or -latest ID, a Bedrock ID or ARN, a Vertex ID.
 // undefined when the ID doesn't resolve to a claude-* name
-export function canonicalModelName(model: string): string | undefined {
+export function canonicalModelName(model: unknown): string | undefined {
+  if (typeof model !== 'string') return undefined
   let name = model.trim().toLowerCase()
   name = name.replace(/\[[^\]]*\]$/, '') // claude-opus-5[1m]
   name = name.slice(name.lastIndexOf('/') + 1) // arn:aws:bedrock:…:inference-profile/<id>
@@ -63,7 +64,9 @@ export function matchMatcher(value: string, matcher: string, eventName?: string)
   }
 }
 
-// Returns the value to match against for a given event
+// Returns the value to match against for a given event. A matcher field must be a string:
+// a number or object would otherwise reach a string method and throw a TypeError, which
+// dispatch() turns into a HookResult instead of a rejected promise
 export function getMatcherValue(event: Record<string, unknown>): string {
   const name = event['hook_event_name'] as string
   // Tool events, and PreSkillShellCommand (the tool that runs the injected command): match on tool_name
@@ -75,44 +78,52 @@ export function getMatcherValue(event: Record<string, unknown>): string {
     name === 'PermissionDenied' ||
     name === 'PreSkillShellCommand'
   ) {
-    return (event['tool_name'] as string) ?? ''
+    return stringField(event, 'tool_name')
   }
   // Notification: match on notification_type
-  if (name === 'Notification') return (event['notification_type'] as string) ?? ''
+  if (name === 'Notification') return stringField(event, 'notification_type')
   // StopFailure: match on error type
-  if (name === 'StopFailure') return (event['error'] as string) ?? ''
+  if (name === 'StopFailure') return stringField(event, 'error')
   // SessionStart: match on session source (if present)
-  if (name === 'SessionStart') return (event['source'] as string) ?? ''
+  if (name === 'SessionStart') return stringField(event, 'source')
   // UserPromptExpansion: match on command name
-  if (name === 'UserPromptExpansion') return (event['command_name'] as string) ?? ''
+  if (name === 'UserPromptExpansion') return stringField(event, 'command_name')
   // InstructionsLoaded: match on load reason
-  if (name === 'InstructionsLoaded') return (event['load_reason'] as string) ?? ''
+  if (name === 'InstructionsLoaded') return stringField(event, 'load_reason')
   // SubagentStart/SubagentStop: match on agent type
-  if (name === 'SubagentStart' || name === 'SubagentStop') return (event['agent_type'] as string) ?? ''
+  if (name === 'SubagentStart' || name === 'SubagentStop') return stringField(event, 'agent_type')
   // SessionEnd: match on end reason
-  if (name === 'SessionEnd') return (event['reason'] as string) ?? ''
+  if (name === 'SessionEnd') return stringField(event, 'reason')
   // Interrupt: match on source. The official hooks docs don't document Interrupt's matcher
   // yet (SDK 0.3.337, docs lag), so this follows the SDK payload shape like SessionStart
-  if (name === 'Interrupt') return (event['source'] as string) ?? ''
+  if (name === 'Interrupt') return stringField(event, 'source')
   // ConfigChange: match on config source
-  if (name === 'ConfigChange') return (event['source'] as string) ?? ''
+  if (name === 'ConfigChange') return stringField(event, 'source')
   // PreCompact/PostCompact: match on compaction trigger
-  if (name === 'PreCompact' || name === 'PostCompact') return (event['trigger'] as string) ?? ''
+  if (name === 'PreCompact' || name === 'PostCompact') return stringField(event, 'trigger')
   // Setup: match on trigger (init/maintenance)
-  if (name === 'Setup') return (event['trigger'] as string) ?? ''
+  if (name === 'Setup') return stringField(event, 'trigger')
   // DirectoryAdded: match on how the directory was added
-  if (name === 'DirectoryAdded') return (event['source'] as string) ?? ''
+  if (name === 'DirectoryAdded') return stringField(event, 'source')
   // Elicitation/ElicitationResult: match on the MCP server name
-  if (name === 'Elicitation' || name === 'ElicitationResult') return (event['mcp_server_name'] as string) ?? ''
+  if (name === 'Elicitation' || name === 'ElicitationResult') return stringField(event, 'mcp_server_name')
   // PreModelSwitch/PostModelSwitch: match on the canonical model name being switched to
   if (MODEL_SWITCH_EVENTS.has(name)) {
-    const toModel = (event['to_model'] as string) ?? ''
+    const toModel = stringField(event, 'to_model')
     return canonicalModelName(toModel) ?? toModel
   }
   // FileChanged: match on filename (basename), handling both POSIX and Windows separators
   if (name === 'FileChanged') {
-    const filePath = (event['file_path'] as string) ?? ''
+    const filePath = stringField(event, 'file_path')
     return filePath.split(/[/\\]/).pop() ?? filePath
   }
   return ''
+}
+
+// An absent matcher field matches nothing, so it reads as ''; any other non-string is a malformed event
+function stringField(event: Record<string, unknown>, field: string): string {
+  const value = event[field]
+  if (value === undefined) return ''
+  if (typeof value !== 'string') throw new Error(`${field} must be a string`)
+  return value
 }

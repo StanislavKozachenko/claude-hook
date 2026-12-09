@@ -50,6 +50,12 @@ describe('canonicalModelName', () => {
     expect(canonicalModelName('opus')).toBeUndefined()
     expect(canonicalModelName('')).toBeUndefined()
   })
+
+  test('undefined for a non-string ID instead of throwing', () => {
+    expect(canonicalModelName(123 as unknown as string)).toBeUndefined()
+    expect(canonicalModelName(null as unknown as string)).toBeUndefined()
+    expect(canonicalModelName({ id: 'claude-opus-5' } as unknown as string)).toBeUndefined()
+  })
 })
 
 describe('matchMatcher', () => {
@@ -141,6 +147,11 @@ describe('getMatcherValue', () => {
   test('returns basename for FileChanged on Windows-style paths', () => {
     expect(getMatcherValue({ hook_event_name: 'FileChanged', file_path: 'C:\\Users\\foo\\project\\.env' })).toBe('.env')
     expect(getMatcherValue({ hook_event_name: 'FileChanged', file_path: 'C:\\Users\\foo\\project\\src\\index.ts' })).toBe('index.ts')
+  })
+
+  test('throws a clear error for a non-string matcher field', () => {
+    expect(() => getMatcherValue({ hook_event_name: 'FileChanged', file_path: 123 })).toThrow('file_path must be a string')
+    expect(() => getMatcherValue({ hook_event_name: 'PreToolUse', tool_name: 123 })).toThrow('tool_name must be a string')
   })
 
   test('returns empty string for events without a matcher value', () => {

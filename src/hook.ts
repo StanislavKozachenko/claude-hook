@@ -349,8 +349,16 @@ export class HookHandler {
       return this.fail('stdin JSON is not a hook event (no hook_event_name)')
     }
 
-    const matcherValue = getMatcherValue(event as unknown as Record<string, unknown>)
-    const anyMatcher = ignoresMatcher(event as unknown as Record<string, unknown>)
+    // Routing reads event fields; a malformed one (e.g. a number where a string belongs)
+    // must be a HookResult like invalid JSON, never a rejected promise
+    let matcherValue: string
+    let anyMatcher: boolean
+    try {
+      matcherValue = getMatcherValue(event as unknown as Record<string, unknown>)
+      anyMatcher = ignoresMatcher(event as unknown as Record<string, unknown>)
+    } catch (err) {
+      return this.fail(`invalid event: ${errorMessage(err)}`)
+    }
 
     // A handler registered by event name ignores its matcher where Claude Code does;
     // a '*' registration keeps filtering on it
