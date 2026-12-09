@@ -1339,6 +1339,30 @@ describe('SetupContext', () => {
     const ctx = new SetupContext(event)
     expect(() => ctx.setEnv('BAD KEY; rm -rf ~', 'x')).toThrow(/invalid environment variable name/)
   })
+
+  test('setEnv rejects newline, carriage return and NUL values, and writes nothing', () => {
+    const envFile = path.join(os.tmpdir(), `claude-hook-test-${Date.now()}.env`)
+    fs.writeFileSync(envFile, '')
+    process.env['CLAUDE_ENV_FILE'] = envFile
+    try {
+      const ctx = new SetupContext(event)
+      for (const value of ['a\nrm -rf /tmp/PWNED', 'a\rb', 'a\0b', "a'\nrm -rf /tmp/PWNED\n'"]) {
+        expect(() => ctx.setEnv('MY_VAR', value)).toThrow(
+          'claude-hook: environment variable value must not contain a newline or NUL',
+        )
+      }
+      expect(fs.readFileSync(envFile, 'utf8')).toBe('')
+    } finally {
+      delete process.env['CLAUDE_ENV_FILE']
+      fs.unlinkSync(envFile)
+    }
+  })
+
+  test('setEnv rejects control characters even when CLAUDE_ENV_FILE is not set', () => {
+    delete process.env['CLAUDE_ENV_FILE']
+    const ctx = new SetupContext(event)
+    expect(() => ctx.setEnv('MY_VAR', 'a\nb')).toThrow(/must not contain a newline or NUL/)
+  })
 })
 
 describe('DirectoryAddedContext', () => {
