@@ -1,7 +1,7 @@
 // Compile-time checks of the public typings, enforced by `npm run lint` (tsc -p tsconfig.test.json).
 // Handlers are only registered, never run — the jest test just keeps this a valid suite.
 import { createHook } from '../index'
-import type { ExitReason } from '../index'
+import type { ExitReason, NotificationType } from '../index'
 
 const hook = createHook()
 
@@ -60,6 +60,11 @@ hook.on('Interrupt', '*', (ctx) => { ctx.block('x') })
 hook.on('SessionEnd', '*', (ctx) => { const reason: ExitReason = ctx.reason; void reason })
 // @ts-expect-error — 'killed' is not an ExitReason
 hook.on('SessionEnd', '*', (ctx) => { const reason: ExitReason = ctx.reason === 'other' ? 'killed' : 'other'; void reason })
+
+// Notification.notification_type is the documented union, not a bare string
+hook.on('Notification', '*', (ctx) => { const type: NotificationType = ctx.notificationType; void type })
+// @ts-expect-error — 'unknown_type' is not a NotificationType
+hook.on('Notification', '*', (ctx) => { const type: NotificationType = ctx.notificationType === 'idle_prompt' ? 'unknown_type' : 'idle_prompt'; void type })
 
 // '*' gets the shared BaseContext
 hook.on('*', '*', (ctx) => { ctx.setSystemMessage('hi') })

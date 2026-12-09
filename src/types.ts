@@ -376,9 +376,25 @@ export interface SubagentStopEvent extends BaseEvent {
   session_crons?: SessionCronSummary[]
 }
 
+export type NotificationType =
+  | 'permission_prompt'
+  | 'idle_prompt'
+  | 'auth_success'
+  | 'auth_storage_failure'
+  | 'elicitation_dialog'
+  | 'elicitation_url_dialog'
+  | 'elicitation_complete'
+  | 'elicitation_response'
+  | 'agent_needs_input'
+  | 'agent_completed'
+  | 'quota_auto_resume_fired'
+  | 'quota_auto_resume_stale'
+  | 'quota_auto_resume_disabled'
+  | 'plugin_notification'
+
 export interface NotificationEvent extends BaseEvent {
   hook_event_name: 'Notification'
-  notification_type: string
+  notification_type: NotificationType
   message: string
   title?: string
 }
