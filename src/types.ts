@@ -219,6 +219,8 @@ export interface McpServerProvenance {
   name: string
   /** sdk | plugin | user | project | local | dynamic | managed | enterprise | claudeai | agent — open set, treat unknown values as unrecognized, never as sdk */
   source: string
+  /** `true` when the server belongs to Claude Desktop or VS Code instead of the session's own configuration. */
+  built_in?: true
 }
 
 // Events

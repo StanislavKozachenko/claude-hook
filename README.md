@@ -246,7 +246,7 @@ All contexts expose:
 hook.on('PreToolUse', 'Bash', (ctx) => {
   ctx.toolName             // 'Bash'
   ctx.input                // { command, description?, timeout?, run_in_background?, dangerouslyDisableSandbox? }
-  ctx.mcpServer            // { name, source } when the tool belongs to an MCP server, else undefined
+  ctx.mcpServer            // { name, source, built_in? } when the tool belongs to an MCP server, else undefined
   ctx.block('reason')      // exit 2, block the tool call
   ctx.allow('reason?')     // explicitly allow (skip permission prompt); reason goes to the debug log
   ctx.ask('reason?')       // force the permission prompt; reason is shown to the user
@@ -266,7 +266,7 @@ hook.on('PermissionDenied', 'Bash', (ctx) => {
   ctx.input       // the denied call's input
   ctx.toolUseId
   ctx.reason      // e.g. '[Irreversible Local Destruction]'
-  ctx.mcpServer   // { name, source } for MCP tools, else undefined
+  ctx.mcpServer   // { name, source, built_in? } for MCP tools, else undefined
   if (ctx.input.command.startsWith('rm -rf ./dist')) ctx.retry()  // tell Claude it may try again; the denial itself stands
 })
 ```
@@ -282,7 +282,7 @@ event, and the decision is a nested `decision` object rather than a flat
 hook.on('PermissionRequest', '*', (ctx) => {
   ctx.toolName               // tool awaiting the permission prompt
   ctx.input                  // its tool input
-  ctx.mcpServer              // { name, source } when the tool belongs to an MCP server, else undefined
+  ctx.mcpServer              // { name, source, built_in? } when the tool belongs to an MCP server, else undefined
   ctx.permissionSuggestions  // e.g. [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }]
 
   ctx.allow()                                          // skip the interactive prompt
@@ -302,7 +302,7 @@ hook.on('PostToolUse', 'Bash', (ctx) => {
   ctx.error        // error string (PostToolUseFailure only)
   ctx.isInterrupt  // true if the failure was a user interrupt (PostToolUseFailure only)
   ctx.durationMs   // execution time in ms
-  ctx.mcpServer    // { name, source } when the tool belongs to an MCP server, else undefined
+  ctx.mcpServer    // { name, source, built_in? } when the tool belongs to an MCP server, else undefined
   ctx.addContext('feedback for Claude')
   ctx.block('lint failed: ...')  // exit 2: Claude sees the reason as a hook error next to the tool result; the tool already ran
   ctx.setClassifierContext('user confirmed this destination')  // seen by the auto-mode permission classifier
