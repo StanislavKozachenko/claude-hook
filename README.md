@@ -217,7 +217,7 @@ const result = await hook.dispatch({
 expect(result).toEqual({ exitCode: 2, stdout: '', stderr: 'blocked by policy\n' })
 ```
 
-`event` can also be the raw JSON text. A handler error or invalid JSON resolves to the same exit code and message `run()` would use (see `onFailure`), never a rejected promise. `setEnv()` still appends to `CLAUDE_ENV_FILE` when that variable is set.
+`event` can also be the raw JSON text. A handler error or invalid JSON resolves to the same exit code and message `run()` would use (see `onFailure`), never a rejected promise. `setEnv()` still appends to `CLAUDE_ENV_FILE` when that variable is set; multiline values aren't supported (the file is read line by line, so a newline or NUL would break it) and are rejected.
 
 ## Context API
 
@@ -416,6 +416,10 @@ hook.on('SessionStart', '*', (ctx) => {
   ctx.reloadSkills()                       // re-scan skill/command dirs after this hook runs
 })
 ```
+
+> `setEnv()` writes one `export KEY=value` line to `CLAUDE_ENV_FILE`. Multiline values
+> aren't supported: Claude Code reads that file line by line and discards it when a
+> line isn't a plain assignment, so a newline or NUL is rejected.
 
 ### `FileChangedContext`
 

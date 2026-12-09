@@ -58,10 +58,12 @@ function appendEnvVar(key: string, value: string): void {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
     throw new Error(`claude-hook: invalid environment variable name: ${JSON.stringify(key)}`)
   }
-  // CLAUDE_ENV_FILE is run as shell code, so a newline would start a new command line:
-  // `a'\nrm -rf /tmp/x\n'` escapes cleanly and still executes. NUL breaks the PowerShell file too
+  // Claude Code reads CLAUDE_ENV_FILE line by line (v2.1.296+ also copies it into PowerShell
+  // commands) and drops the file when a line is not a plain assignment. A value spanning lines
+  // produces such a line and breaks every variable in the file; NUL cannot be represented at all.
+  // The single-quote escaping below already keeps the value inside its quotes
   if (/[\r\n\0]/.test(value)) {
-    throw new Error('claude-hook: environment variable value must not contain a newline or NUL')
+    throw new Error('claude-hook: environment variable value must be a single line: CLAUDE_ENV_FILE is read line by line, so a newline or NUL breaks every variable in the file')
   }
   const envFile = process.env['CLAUDE_ENV_FILE']
   if (!envFile) return

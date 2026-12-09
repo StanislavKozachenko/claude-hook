@@ -1346,9 +1346,9 @@ describe('SetupContext', () => {
     process.env['CLAUDE_ENV_FILE'] = envFile
     try {
       const ctx = new SetupContext(event)
-      for (const value of ['a\nrm -rf /tmp/PWNED', 'a\rb', 'a\0b', "a'\nrm -rf /tmp/PWNED\n'"]) {
+      for (const value of ['a\nsecond line', 'a\rb', 'a\0b', "a'\nsecond line\n'"]) {
         expect(() => ctx.setEnv('MY_VAR', value)).toThrow(
-          'claude-hook: environment variable value must not contain a newline or NUL',
+          'claude-hook: environment variable value must be a single line: CLAUDE_ENV_FILE is read line by line, so a newline or NUL breaks every variable in the file',
         )
       }
       expect(fs.readFileSync(envFile, 'utf8')).toBe('')
@@ -1361,7 +1361,7 @@ describe('SetupContext', () => {
   test('setEnv rejects control characters even when CLAUDE_ENV_FILE is not set', () => {
     delete process.env['CLAUDE_ENV_FILE']
     const ctx = new SetupContext(event)
-    expect(() => ctx.setEnv('MY_VAR', 'a\nb')).toThrow(/must not contain a newline or NUL/)
+    expect(() => ctx.setEnv('MY_VAR', 'a\nb')).toThrow(/must be a single line/)
   })
 })
 
