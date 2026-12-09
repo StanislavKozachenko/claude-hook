@@ -26,6 +26,12 @@ jobs:
       - run: npm test
       - run: npm run build
 
+      - name: Check the package tarball
+        run: |
+          npm pack --dry-run
+          node -e "require('./dist/index.js')"
+          node -e "import('./dist/index.mjs')"
+
   test-matrix:
     name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}

@@ -58,6 +58,7 @@
   },
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts --clean",
+    "prepack": "npm run build",
     "test": "jest",
     "lint": "tsc -p tsconfig.test.json"
   },
