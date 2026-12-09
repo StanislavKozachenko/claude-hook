@@ -621,8 +621,9 @@ export class StopFailureContext extends BaseContext {
 
 /**
  * Interrupt fires when an interrupt ends the main conversation's turn. Its output is ignored,
- * so the context is read-only — no `block()` and no setters. Claude Code routes it on `source`
- * per the SDK types; the official hooks docs don't document the field yet (SDK 0.3.337, docs lag).
+ * so the context is read-only — no `block()` and no setters. The official hooks docs don't
+ * document a matcher field yet (SDK 0.3.337), so the event is matcherless: every handler runs
+ * and filters on `source` itself.
  */
 export class InterruptContext extends BaseContext {
   declare readonly event: InterruptEvent

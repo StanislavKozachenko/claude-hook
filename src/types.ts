@@ -352,9 +352,9 @@ export interface StopFailureEvent extends BaseEvent {
 
 /**
  * Fires once when an interrupt ends the main conversation's turn. Its output is ignored, so
- * the context exposes the payload only. The payload comes from the SDK types (0.3.337): the
- * official hooks docs have no Interrupt section yet, so `source` as the matcher field is the
- * SDK shape, not a documented one (docs lag) — it follows SessionStart/ConfigChange/DirectoryAdded.
+ * the context exposes the payload only. The payload comes from the SDK types (0.3.337); the
+ * official hooks docs have no Interrupt section yet, so the matcher field is unknown and the
+ * event is treated as matcherless — filter on `source` in the handler.
  */
 export interface InterruptEvent extends BaseEvent {
   hook_event_name: 'Interrupt'
