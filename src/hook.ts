@@ -397,16 +397,20 @@ export class HookHandler {
 
   /** Reads the event from stdin, dispatches it, prints the output and exits. Call once at the end of your script. */
   async run(): Promise<void> {
+    // Capture before reading stdin: anything printed while the event is read (a module-level
+    // console.log, an import that logs) would otherwise reach stdout before the JSON decision
+    const release = captureStdout()
     let raw: string
     try {
       raw = await readStdin()
     } catch (err) {
       const { exitCode, stdout, stderr } = this.fail(`failed to read stdin: ${errorMessage(err)}`)
+      // Restore stdout; there is no valid output to keep, so the captured text is dropped
+      release()
       return exit(exitCode, stdout, stderr)
     }
 
     const eventName = peekEventName(raw)
-    const release = captureStdout()
     let finished = false
     const finish = (res: HookResult, failed: boolean): Promise<never> => {
       finished = true
