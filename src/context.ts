@@ -29,6 +29,7 @@ import type {
   ElicitationEvent,
   ElicitationResultEvent,
   NotificationEvent,
+  NotificationType,
   InstructionsLoadedEvent,
   SetupEvent,
   DirectoryAddedEvent,
@@ -660,7 +661,7 @@ export class NotificationContext extends BaseContext {
 
   constructor(event: NotificationEvent) { super(event) }
 
-  get notificationType(): string { return this.event.notification_type }
+  get notificationType(): NotificationType { return this.event.notification_type }
   get message(): string { return this.event.message }
   get title(): string | undefined { return this.event.title }
 

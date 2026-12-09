@@ -75,6 +75,7 @@ export type {
   ElicitationEvent,
   ElicitationResultEvent,
   NotificationEvent,
+  NotificationType,
   InstructionsLoadedEvent,
   SetupEvent,
   DirectoryAddedEvent,
