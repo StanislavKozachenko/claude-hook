@@ -56,15 +56,21 @@ hook.on('Interrupt', '*', (ctx) => {
 // @ts-expect-error — Interrupt's output is ignored: nothing to block
 hook.on('Interrupt', '*', (ctx) => { ctx.block('x') })
 
-// SessionEnd.reason is the SDK's ExitReason union, not a bare string
-hook.on('SessionEnd', '*', (ctx) => { const reason: ExitReason = ctx.reason; void reason })
-// @ts-expect-error — 'killed' is not an ExitReason
-hook.on('SessionEnd', '*', (ctx) => { const reason: ExitReason = ctx.reason === 'other' ? 'killed' : 'other'; void reason })
+// SessionEnd.reason is ExitReason: documented values complete, a future CLI reason still compiles
+hook.on('SessionEnd', '*', (ctx) => {
+  const reason: ExitReason = ctx.reason
+  const documented: ExitReason = 'bypass_permissions_disabled'
+  const future: ExitReason = 'a_future_cli_reason'
+  void reason; void documented; void future
+})
 
-// Notification.notification_type is the documented union, not a bare string
-hook.on('Notification', '*', (ctx) => { const type: NotificationType = ctx.notificationType; void type })
-// @ts-expect-error — 'unknown_type' is not a NotificationType
-hook.on('Notification', '*', (ctx) => { const type: NotificationType = ctx.notificationType === 'idle_prompt' ? 'unknown_type' : 'idle_prompt'; void type })
+// Notification.notification_type is NotificationType: documented values complete, a future type still compiles
+hook.on('Notification', '*', (ctx) => {
+  const type: NotificationType = ctx.notificationType
+  const documented: NotificationType = 'quota_auto_resume_fired'
+  const future: NotificationType = 'a_future_cli_notification'
+  void type; void documented; void future
+})
 
 // '*' gets the shared BaseContext
 hook.on('*', '*', (ctx) => { ctx.setSystemMessage('hi') })
