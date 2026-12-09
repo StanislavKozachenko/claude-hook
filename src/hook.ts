@@ -385,9 +385,18 @@ export class HookHandler {
     const output = ctx._getOutput()
     const json = Object.keys(output).length > 0 ? JSON.stringify(output) : ''
 
-    // Claude Code still reads JSON stdout on exit 2 (suppressOriginalPrompt, continue: false,
-    // systemMessage...), though no field can turn the block into an allow
-    if (ctx._isBlocked()) return result(2, json, ctx._getBlockReason() + '\n')
+    if (ctx._isBlocked()) {
+      // On the keep-working events, exit 2 with blank stdout is read as a non-blocking error when
+      // stderr looks like a missing script ("No such file" / "can't open", any case), so the block
+      // is lost. Their documented path is {"decision":"block","reason":...} with exit 0:
+      // https://code.claude.com/docs/en/hooks.md#exit-code-output
+      if (KEEP_WORKING_EVENTS.has(event.hook_event_name)) {
+        return result(0, JSON.stringify({ ...ctx._getOutput(), decision: 'block', reason: ctx._getBlockReason() }), '')
+      }
+      // Claude Code still reads JSON stdout on exit 2 (suppressOriginalPrompt, continue: false,
+      // systemMessage...), though no field can turn the block into an allow
+      return result(2, json, ctx._getBlockReason() + '\n')
+    }
 
     const plain = ctx._getPlainOutput()
     if (plain !== undefined) return result(0, plain)

@@ -1,6 +1,7 @@
 import { spawnSync } from 'child_process'
 import { createHook } from '../hook'
 import type { HookOptions } from '../hook'
+import type { AnyEvent } from '../types'
 import * as path from 'path'
 
 const runJs = path.join(__dirname, '..', '..', 'bin', 'run.js')
@@ -427,6 +428,60 @@ describe('dispatch()', () => {
       expect(await hook.dispatch(event)).toEqual({ exitCode: 1, stdout: '', stderr: `claude-hook: ${hook_event_name} handler failed: boom\n` })
     },
   )
+
+  // A missing-script stderr ("No such file" / "can't open") turns exit 2 into a non-blocking error on
+  // these events, so block() has to leave as JSON with exit 0:
+  // https://code.claude.com/docs/en/hooks.md#exit-code-output
+  const keepWorkingEvent = (
+    hook_event_name: 'Stop' | 'SubagentStop' | 'TaskCompleted' | 'TeammateIdle',
+  ): AnyEvent => {
+    const base = { session_id: 's', transcript_path: 't', cwd: '.' }
+    switch (hook_event_name) {
+      case 'Stop':
+        return { ...base, hook_event_name: 'Stop', stop_hook_active: false }
+      case 'SubagentStop':
+        return { ...base, hook_event_name: 'SubagentStop', stop_hook_active: false, agent_id: 'a', agent_type: 'general-purpose', agent_transcript_path: 'at' }
+      case 'TaskCompleted':
+        return { ...base, hook_event_name: 'TaskCompleted', task_id: 't1', task_subject: 'task' }
+      case 'TeammateIdle':
+        return { ...base, hook_event_name: 'TeammateIdle', teammate_name: 'tm', team_name: 'team' }
+    }
+  }
+
+  test.each(['Stop', 'SubagentStop', 'TaskCompleted', 'TeammateIdle'] as const)(
+    'block() on %s prints decision:"block" JSON with exit 0',
+    async (hook_event_name) => {
+      const reason = "can't open the policy file"
+      const hook = createHook()
+        .on('Stop', '*', (ctx) => ctx.block(reason))
+        .on('SubagentStop', '*', (ctx) => ctx.block(reason))
+        .on('TaskCompleted', '*', (ctx) => ctx.block(reason))
+        .on('TeammateIdle', '*', (ctx) => ctx.block(reason))
+
+      expect(await hook.dispatch(keepWorkingEvent(hook_event_name))).toEqual({
+        exitCode: 0,
+        stdout: JSON.stringify({ decision: 'block', reason }),
+        stderr: '',
+      })
+    },
+  )
+
+  test('halt() output survives a block() on Stop: continue: false and stopReason are kept', async () => {
+    const hook = createHook().on('Stop', '*', (ctx) => {
+      ctx.halt('bye')
+      ctx.block('no stopping yet')
+    })
+    expect(await hook.dispatch(keepWorkingEvent('Stop'))).toEqual({
+      exitCode: 0,
+      stdout: JSON.stringify({ continue: false, stopReason: 'bye', decision: 'block', reason: 'no stopping yet' }),
+      stderr: '',
+    })
+  })
+
+  test('PreToolUse block() still exits 2 with the reason on stderr', async () => {
+    const hook = createHook().on('PreToolUse', 'Bash', (ctx) => ctx.block('no rm'))
+    expect(await hook.dispatch(event)).toEqual({ exitCode: 2, stdout: '', stderr: 'no rm\n' })
+  })
 
   test('PreSkillShellCommand routes on the tool that runs the command and blocks with exit 2', async () => {
     const skillCommand = (tool_name: 'Bash' | 'PowerShell', command: string) => ({
