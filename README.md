@@ -381,7 +381,7 @@ hook.on('Stop', '*', (ctx) => {
   ctx.lastAssistantMessage  // last message Claude produced
   ctx.backgroundTasks       // in-flight background work, e.g. [{ id, type, status, description, ... }]
   ctx.sessionCrons          // scheduled wakeups (CronCreate/ScheduleWakeup/loop) that will wake this session
-  ctx.block('not done yet') // prevent Claude from stopping
+  ctx.block('not done yet') // JSON decision: "block" with exit 0 — prevents Claude from stopping
   ctx.addContext('non-error feedback')  // conversation continues so the model can act on it
 })
 
@@ -543,6 +543,8 @@ hook.on('TaskCreated', '*', (ctx) => {
 })
 ```
 
+> `TaskCompleted`'s `ctx.block()` keeps the task open by printing `{"decision":"block","reason":...}` with exit 0, like `Stop` — the model gets `reason` and keeps working.
+>
 > `TaskCreated`/`TaskCompleted` require the experimental Agent Teams feature
 > (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`).
 
@@ -620,7 +622,7 @@ hook.on('ConfigChange', 'user_settings', (ctx) => {
 ```ts
 hook.on('TeammateIdle', '*', (ctx) => {
   ctx.teammateName     // name of the teammate agent that went idle
-  ctx.block('reason')  // exit 2, prevents the teammate from going idle
+  ctx.block('reason')  // JSON decision: "block" with exit 0 — keeps the teammate working
 })
 ```
 
@@ -789,7 +791,7 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 | `1` | A handler failed or stdin wasn't a hook event (default `onFailure: 'continue'`), or `claude-hook run` didn't find the script — non-blocking error |
 | `2` | Block the action (stderr message shown in transcript); also a handler failure with `onFailure: 'block'` (see [`createHook`](#createhookoptions) for the two exceptions) |
 
-`ctx.block(reason)` sets exit code 2 automatically.
+`ctx.block(reason)` sets exit code 2 automatically, except on `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle`: there it prints `{"decision":"block","reason":...}` with exit 0, the form Claude Code documents for these keep-working events. Exit 2 with blank stdout can be read as a non-blocking error there when stderr looks like a missing script (`No such file` / `can't open`), so the block would be lost. `halt()` output (`continue: false`, `stopReason`) is kept alongside the decision. See [Exit code output](https://code.claude.com/docs/en/hooks.md#exit-code-output).
 
 ## TypeScript
 
