@@ -11,6 +11,7 @@ import type {
   PreSkillShellCommandEvent,
   SessionStartEvent,
   SessionEndEvent,
+  ExitReason,
   StopEvent,
   StopFailureEvent,
   InterruptEvent,
@@ -867,7 +868,7 @@ export class SessionEndContext extends BaseContext {
 
   constructor(event: SessionEndEvent) { super(event) }
 
-  get reason(): string { return this.event.reason }
+  get reason(): ExitReason { return this.event.reason }
 }
 
 export class SubagentStartContext extends BaseContext {

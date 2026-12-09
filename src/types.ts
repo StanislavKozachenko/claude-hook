@@ -293,9 +293,11 @@ export interface SessionStartEvent extends BaseEvent {
   estimated_cache_write_usd?: number
 }
 
+export type ExitReason = 'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other'
+
 export interface SessionEndEvent extends BaseEvent {
   hook_event_name: 'SessionEnd'
-  reason: string
+  reason: ExitReason
 }
 
 export interface BackgroundTaskSummary {

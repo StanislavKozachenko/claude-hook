@@ -1,6 +1,7 @@
 // Compile-time checks of the public typings, enforced by `npm run lint` (tsc -p tsconfig.test.json).
 // Handlers are only registered, never run — the jest test just keeps this a valid suite.
 import { createHook } from '../index'
+import type { ExitReason } from '../index'
 
 const hook = createHook()
 
@@ -54,6 +55,11 @@ hook.on('Interrupt', '*', (ctx) => {
 })
 // @ts-expect-error — Interrupt's output is ignored: nothing to block
 hook.on('Interrupt', '*', (ctx) => { ctx.block('x') })
+
+// SessionEnd.reason is the SDK's ExitReason union, not a bare string
+hook.on('SessionEnd', '*', (ctx) => { const reason: ExitReason = ctx.reason; void reason })
+// @ts-expect-error — 'killed' is not an ExitReason
+hook.on('SessionEnd', '*', (ctx) => { const reason: ExitReason = ctx.reason === 'other' ? 'killed' : 'other'; void reason })
 
 // '*' gets the shared BaseContext
 hook.on('*', '*', (ctx) => { ctx.setSystemMessage('hi') })

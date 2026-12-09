@@ -57,6 +57,7 @@ export type {
   StopFailureEvent,
   InterruptEvent,
   SDKAssistantMessageError,
+  ExitReason,
   BackgroundTaskSummary,
   SessionCronSummary,
   SubagentStartEvent,
