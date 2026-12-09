@@ -6,11 +6,13 @@
 // anything else → JavaScript regex, unanchored
 const NARROW_MATCHER_EVENTS = new Set(['FileChanged', 'StopFailure'])
 
-// Events with no matcher support: Claude Code ignores the matcher and always runs the hook
+// Events with no matcher support: Claude Code ignores the matcher and always runs the hook.
+// Interrupt sits here because its matcher field isn't documented yet (SDK 0.3.337): filter on ctx.source
 const MATCHERLESS_EVENTS = new Set([
   'UserPromptSubmit',
   'PostToolBatch',
   'Stop',
+  'Interrupt',
   'TeammateIdle',
   'TaskCreated',
   'TaskCompleted',
@@ -94,9 +96,6 @@ export function getMatcherValue(event: Record<string, unknown>): string {
   if (name === 'SubagentStart' || name === 'SubagentStop') return stringField(event, 'agent_type')
   // SessionEnd: match on end reason
   if (name === 'SessionEnd') return stringField(event, 'reason')
-  // Interrupt: match on source. The official hooks docs don't document Interrupt's matcher
-  // yet (SDK 0.3.337, docs lag), so this follows the SDK payload shape like SessionStart
-  if (name === 'Interrupt') return stringField(event, 'source')
   // ConfigChange: match on config source
   if (name === 'ConfigChange') return stringField(event, 'source')
   // PreCompact/PostCompact: match on compaction trigger

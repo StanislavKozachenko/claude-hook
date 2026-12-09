@@ -440,27 +440,25 @@ describe('dispatch()', () => {
     expect(await hook.dispatch(skillCommand('PowerShell', 'rm -rf build'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
   })
 
-  test('Interrupt routes on source and its output is ignored', async () => {
+  test('Interrupt ignores the matcher, exposes source and produces no output', async () => {
     const seen: string[] = []
     const hook = createHook()
-      .on('Interrupt', 'user', (ctx) => { seen.push(`${ctx.source}:${ctx.reason}:${ctx.via}`) })
-      .on('Interrupt', 'system', () => { seen.push('system') })
+      // the matcher is ignored: a 'user' matcher must still run on a 'session' interrupt
+      .on('Interrupt', 'user', (ctx) => { seen.push(ctx.source) })
+      .on('Interrupt', '*', (ctx) => { seen.push(`${ctx.reason}:${ctx.via}`) })
 
-    const interrupt = (source: 'user' | 'session' | 'system') => ({
+    const interrupt = {
       session_id: 's',
       transcript_path: 't',
       cwd: '.',
       hook_event_name: 'Interrupt' as const,
-      source,
+      source: 'session' as const,
       reason: 'stop' as const,
       via: 'terminal' as const,
-    })
+    }
 
-    expect(await hook.dispatch(interrupt('user'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
-    expect(seen).toEqual(['user:stop:terminal'])
-    // a non-matching source doesn't run its handler
-    expect(await hook.dispatch(interrupt('session'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
-    expect(seen).toEqual(['user:stop:terminal'])
+    expect(await hook.dispatch(interrupt)).toEqual({ exitCode: 0, stdout: '', stderr: '' })
+    expect(seen).toEqual(['session', 'stop:terminal'])
   })
 
   test('PostToolUse block() exits 2 with the reason for Claude and keeps the JSON output', async () => {

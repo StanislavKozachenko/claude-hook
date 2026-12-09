@@ -495,17 +495,16 @@ hook.on('Interrupt', '*', (ctx) => {
   ctx.source  // 'user' | 'session' | 'system' — who stopped the turn
   ctx.reason  // 'stop' | 'permission_denied' | 'rewind' | 'other' — what ended it
   ctx.via     // 'terminal' | 'client' | undefined — how the stop arrived, when known
-})
 
-hook.on('Interrupt', 'user', (ctx) => {
-  // matcher filters on ctx.source
+  if (ctx.source !== 'user') return  // the matcher is ignored: filter on ctx.source
 })
 ```
 
 > Read-only notification — Claude Code ignores `Interrupt`'s output, so there is
-> no `block()` and no setters, and the hook always exits 0. The matcher field
-> (`source`) comes from the SDK types; the official hooks docs don't document
-> `Interrupt` yet (SDK 0.3.337).
+> no `block()` and no setters, and the hook always exits 0. The official hooks
+> docs don't document a matcher field for `Interrupt` yet (SDK 0.3.337), so the
+> matcher is ignored like on `Stop`: every handler runs, and you filter on
+> `ctx.source` yourself.
 
 ### `NotificationContext`
 

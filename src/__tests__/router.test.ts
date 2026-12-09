@@ -2,13 +2,13 @@ import { matchMatcher, getMatcherValue, ignoresMatcher, canonicalModelName } fro
 
 describe('ignoresMatcher', () => {
   test('true for events Claude Code runs regardless of matcher', () => {
-    for (const name of ['UserPromptSubmit', 'PostToolBatch', 'Stop', 'TeammateIdle', 'TaskCreated', 'TaskCompleted', 'WorktreeCreate', 'WorktreeRemove', 'MessageDisplay', 'CwdChanged']) {
+    for (const name of ['UserPromptSubmit', 'PostToolBatch', 'Stop', 'Interrupt', 'TeammateIdle', 'TaskCreated', 'TaskCompleted', 'WorktreeCreate', 'WorktreeRemove', 'MessageDisplay', 'CwdChanged']) {
       expect(ignoresMatcher({ hook_event_name: name })).toBe(true)
     }
   })
 
   test('false for events with a matcher field', () => {
-    for (const name of ['PreToolUse', 'SessionStart', 'SubagentStop', 'Elicitation', 'FileChanged', 'Notification', 'Interrupt']) {
+    for (const name of ['PreToolUse', 'SessionStart', 'SubagentStop', 'Elicitation', 'FileChanged', 'Notification']) {
       expect(ignoresMatcher({ hook_event_name: name })).toBe(false)
     }
   })
@@ -194,10 +194,9 @@ describe('getMatcherValue', () => {
     expect(getMatcherValue({ hook_event_name: 'SessionEnd' })).toBe('')
   })
 
-  test('returns source for Interrupt', () => {
-    expect(getMatcherValue({ hook_event_name: 'Interrupt', source: 'user' })).toBe('user')
-    expect(getMatcherValue({ hook_event_name: 'Interrupt', source: 'system' })).toBe('system')
-    expect(getMatcherValue({ hook_event_name: 'Interrupt' })).toBe('')
+  test('returns empty string for Interrupt: the matcher is ignored until documented', () => {
+    expect(getMatcherValue({ hook_event_name: 'Interrupt', source: 'user' })).toBe('')
+    expect(getMatcherValue({ hook_event_name: 'Interrupt', source: 'system' })).toBe('')
   })
 
   test('returns source for ConfigChange', () => {
