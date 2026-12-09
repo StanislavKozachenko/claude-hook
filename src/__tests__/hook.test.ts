@@ -339,6 +339,28 @@ describe('dispatch()', () => {
     expect(await hook.dispatch(JSON.stringify(event))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
   })
 
+  test('a non-string matcher field is a HookResult, not a rejected promise', async () => {
+    const hook = createHook().on('*', '*', () => {})
+    const malformed = [
+      ['{"hook_event_name":"FileChanged","file_path":123,"event":"change"}', 'file_path must be a string'],
+      ['{"hook_event_name":"PreModelSwitch","to_model":123}', 'to_model must be a string'],
+      ['{"hook_event_name":"PreToolUse","tool_name":123,"tool_input":{}}', 'tool_name must be a string'],
+    ] as const
+    for (const [payload, message] of malformed) {
+      expect(await hook.dispatch(payload)).toEqual({ exitCode: 1, stdout: '', stderr: `claude-hook: invalid event: ${message}\n` })
+    }
+  })
+
+  test('string matcher fields still route after the guard', async () => {
+    const hook = createHook().on('FileChanged', '.env', (ctx) => ctx.setWatchPaths(['/project/.env']))
+    const result = await hook.dispatch(JSON.stringify({ hook_event_name: 'FileChanged', file_path: '/project/.env', event: 'change' }))
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'FileChanged', watchPaths: ['/project/.env'] } }),
+      stderr: '',
+    })
+  })
+
   test('allow() prints JSON with exit 0', async () => {
     const hook = createHook().on('PreToolUse', '*', (ctx) => ctx.allow('ok'))
     const result = await hook.dispatch(event)
