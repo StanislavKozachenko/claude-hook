@@ -140,6 +140,19 @@ describe('run() when a handler prints to stdout', () => {
       stderr: '',
     })
   })
+
+  test('text printed while stdin is read never reaches stdout', () => {
+    const { code, stdout, stderr } = runHook('stdout-at-import-hook.ts', bashEvent)
+    expect(code).toBe(0)
+    expect(stdout).toBe(JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'allow',
+        permissionDecisionReason: 'checked by hook',
+      },
+    }))
+    expect(stderr).toBe(`${moved}loaded module\n`)
+  })
 })
 
 describe('claude-hook run', () => {
