@@ -15,6 +15,7 @@ import type {
   SessionEndEvent,
   StopEvent,
   StopFailureEvent,
+  InterruptEvent,
   SubagentStartEvent,
   SubagentStopEvent,
   FileChangedEvent,
@@ -51,6 +52,7 @@ import {
   StopContext,
   SessionStartContext,
   SessionEndContext,
+  InterruptContext,
   SubagentStartContext,
   FileChangedContext,
   CwdChangedContext,
@@ -114,6 +116,8 @@ function createContext(event: AnyEvent): BaseContext {
       return new SessionStartContext(event as SessionStartEvent)
     case 'SessionEnd':
       return new SessionEndContext(event as SessionEndEvent)
+    case 'Interrupt':
+      return new InterruptContext(event as InterruptEvent)
     case 'FileChanged':
       return new FileChangedContext(event as FileChangedEvent)
     case 'CwdChanged':
@@ -291,6 +295,7 @@ export class HookHandler {
   on(eventName: 'SubagentStart', matcher: string, handler: Handler<SubagentStartContext>): this
   on(eventName: 'SessionStart', matcher: string, handler: Handler<SessionStartContext>): this
   on(eventName: 'SessionEnd', matcher: string, handler: Handler<SessionEndContext>): this
+  on(eventName: 'Interrupt', matcher: string, handler: Handler<InterruptContext>): this
   on(eventName: 'FileChanged', matcher: string, handler: Handler<FileChangedContext>): this
   on(eventName: 'CwdChanged', matcher: string, handler: Handler<CwdChangedContext>): this
   on(eventName: 'ConfigChange', matcher: string, handler: Handler<ConfigChangeContext>): this

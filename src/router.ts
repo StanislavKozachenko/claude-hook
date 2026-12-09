@@ -91,6 +91,9 @@ export function getMatcherValue(event: Record<string, unknown>): string {
   if (name === 'SubagentStart' || name === 'SubagentStop') return (event['agent_type'] as string) ?? ''
   // SessionEnd: match on end reason
   if (name === 'SessionEnd') return (event['reason'] as string) ?? ''
+  // Interrupt: match on source. The official hooks docs don't document Interrupt's matcher
+  // yet (SDK 0.3.337, docs lag), so this follows the SDK payload shape like SessionStart
+  if (name === 'Interrupt') return (event['source'] as string) ?? ''
   // ConfigChange: match on config source
   if (name === 'ConfigChange') return (event['source'] as string) ?? ''
   // PreCompact/PostCompact: match on compaction trigger

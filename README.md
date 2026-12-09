@@ -484,6 +484,25 @@ hook.on('StopFailure', '*', (ctx) => {
 })
 ```
 
+### `InterruptContext`
+
+```ts
+hook.on('Interrupt', '*', (ctx) => {
+  ctx.source  // 'user' | 'session' | 'system' — who stopped the turn
+  ctx.reason  // 'stop' | 'permission_denied' | 'rewind' | 'other' — what ended it
+  ctx.via     // 'terminal' | 'client' | undefined — how the stop arrived, when known
+})
+
+hook.on('Interrupt', 'user', (ctx) => {
+  // matcher filters on ctx.source
+})
+```
+
+> Read-only notification — Claude Code ignores `Interrupt`'s output, so there is
+> no `block()` and no setters, and the hook always exits 0. The matcher field
+> (`source`) comes from the SDK types; the official hooks docs don't document
+> `Interrupt` yet (SDK 0.3.337).
+
 ### `NotificationContext`
 
 ```ts
@@ -736,6 +755,7 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 | `SessionEnd` | Session ends | no | `SessionEndContext` |
 | `Stop` | Claude finishes a turn | yes | `StopContext` |
 | `StopFailure` | Claude turn ended with error | no | `StopFailureContext` |
+| `Interrupt` | An interrupt ends the main conversation's turn | no | `InterruptContext` |
 | `SubagentStart` | Subagent spawned | no | `SubagentStartContext` |
 | `SubagentStop` | Subagent finished | yes | `StopContext` |
 | `TaskCreated` | Task created | yes | `TaskCreatedContext` |

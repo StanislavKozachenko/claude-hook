@@ -8,7 +8,7 @@ describe('ignoresMatcher', () => {
   })
 
   test('false for events with a matcher field', () => {
-    for (const name of ['PreToolUse', 'SessionStart', 'SubagentStop', 'Elicitation', 'FileChanged', 'Notification']) {
+    for (const name of ['PreToolUse', 'SessionStart', 'SubagentStop', 'Elicitation', 'FileChanged', 'Notification', 'Interrupt']) {
       expect(ignoresMatcher({ hook_event_name: name })).toBe(false)
     }
   })
@@ -179,6 +179,12 @@ describe('getMatcherValue', () => {
     expect(getMatcherValue({ hook_event_name: 'SessionEnd', reason: 'logout' })).toBe('logout')
     expect(getMatcherValue({ hook_event_name: 'SessionEnd', reason: 'clear' })).toBe('clear')
     expect(getMatcherValue({ hook_event_name: 'SessionEnd' })).toBe('')
+  })
+
+  test('returns source for Interrupt', () => {
+    expect(getMatcherValue({ hook_event_name: 'Interrupt', source: 'user' })).toBe('user')
+    expect(getMatcherValue({ hook_event_name: 'Interrupt', source: 'system' })).toBe('system')
+    expect(getMatcherValue({ hook_event_name: 'Interrupt' })).toBe('')
   })
 
   test('returns source for ConfigChange', () => {

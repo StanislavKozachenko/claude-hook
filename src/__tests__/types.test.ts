@@ -46,6 +46,14 @@ hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.modify({ command: 'true' }) 
 hook.on('WorktreeRemove', '*', (ctx) => { ctx.block('keep it') })
 hook.on('PostToolUse', 'Edit', (ctx) => { ctx.block(`lint failed in ${ctx.input.file_path}`) })
 hook.on('PreCompact', '*', (ctx) => { ctx.addInstructions('keep TODOs') })
+hook.on('Interrupt', '*', (ctx) => {
+  const source: 'user' | 'session' | 'system' = ctx.source
+  const reason: 'stop' | 'permission_denied' | 'rewind' | 'other' = ctx.reason
+  const via: 'terminal' | 'client' | undefined = ctx.via
+  void source; void reason; void via
+})
+// @ts-expect-error — Interrupt's output is ignored: nothing to block
+hook.on('Interrupt', '*', (ctx) => { ctx.block('x') })
 
 // '*' gets the shared BaseContext
 hook.on('*', '*', (ctx) => { ctx.setSystemMessage('hi') })
