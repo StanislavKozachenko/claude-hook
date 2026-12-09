@@ -349,8 +349,8 @@ export class HookHandler {
       return this.fail('stdin JSON is not a hook event (no hook_event_name)')
     }
 
-    // Routing reads event fields; a malformed one (e.g. a number where a string belongs)
-    // must be a HookResult like invalid JSON, never a rejected promise
+    // Routing reads event fields; keep an unexpected error a HookResult like invalid JSON,
+    // never a rejected promise
     let matcherValue: string
     let anyMatcher: boolean
     try {

@@ -339,15 +339,22 @@ describe('dispatch()', () => {
     expect(await hook.dispatch(JSON.stringify(event))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
   })
 
-  test('a non-string matcher field is a HookResult, not a rejected promise', async () => {
+  test('a null matcher field coerces to an empty matcher and the handler still runs', async () => {
+    let ran = 0
+    const hook = createHook().on('FileChanged', '*', () => { ran += 1 })
+    expect(await hook.dispatch('{"hook_event_name":"FileChanged","file_path":null,"event":"change"}'))
+      .toEqual({ exitCode: 0, stdout: '', stderr: '' })
+    expect(ran).toBe(1)
+  })
+
+  test('number matcher fields coerce to an empty matcher instead of failing', async () => {
     const hook = createHook().on('*', '*', () => {})
-    const malformed = [
-      ['{"hook_event_name":"FileChanged","file_path":123,"event":"change"}', 'file_path must be a string'],
-      ['{"hook_event_name":"PreModelSwitch","to_model":123}', 'to_model must be a string'],
-      ['{"hook_event_name":"PreToolUse","tool_name":123,"tool_input":{}}', 'tool_name must be a string'],
-    ] as const
-    for (const [payload, message] of malformed) {
-      expect(await hook.dispatch(payload)).toEqual({ exitCode: 1, stdout: '', stderr: `claude-hook: invalid event: ${message}\n` })
+    for (const payload of [
+      '{"hook_event_name":"FileChanged","file_path":123,"event":"change"}',
+      '{"hook_event_name":"PreModelSwitch","to_model":123}',
+      '{"hook_event_name":"PreToolUse","tool_name":123,"tool_input":{}}',
+    ]) {
+      expect(await hook.dispatch(payload)).toEqual({ exitCode: 0, stdout: '', stderr: '' })
     }
   })
 
