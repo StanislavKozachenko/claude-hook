@@ -293,7 +293,8 @@ export interface SessionStartEvent extends BaseEvent {
   estimated_cache_write_usd?: number
 }
 
-export type ExitReason = 'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'other'
+// `(string & {})` keeps autocomplete for the documented values while a newer CLI's reason still compiles
+export type ExitReason = 'clear' | 'resume' | 'logout' | 'prompt_input_exit' | 'bypass_permissions_disabled' | 'other' | (string & {})
 
 export interface SessionEndEvent extends BaseEvent {
   hook_event_name: 'SessionEnd'
@@ -391,6 +392,8 @@ export type NotificationType =
   | 'quota_auto_resume_stale'
   | 'quota_auto_resume_disabled'
   | 'plugin_notification'
+  // `(string & {})` keeps autocomplete for the documented values while a newer CLI's type still compiles
+  | (string & {})
 
 export interface NotificationEvent extends BaseEvent {
   hook_event_name: 'Notification'
