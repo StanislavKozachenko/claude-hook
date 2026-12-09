@@ -64,9 +64,9 @@ export function matchMatcher(value: string, matcher: string, eventName?: string)
   }
 }
 
-// Returns the value to match against for a given event. A matcher field must be a string:
-// a number or object would otherwise reach a string method and throw a TypeError, which
-// dispatch() turns into a HookResult instead of a rejected promise
+// Returns the value to match against for a given event. A matcher field that isn't a string
+// (null, a number, an object) reads as '', the same as an absent field, so a valid event never
+// loses its handlers to a wrong-typed field
 export function getMatcherValue(event: Record<string, unknown>): string {
   const name = event['hook_event_name'] as string
   // Tool events, and PreSkillShellCommand (the tool that runs the injected command): match on tool_name
@@ -120,10 +120,9 @@ export function getMatcherValue(event: Record<string, unknown>): string {
   return ''
 }
 
-// An absent matcher field matches nothing, so it reads as ''; any other non-string is a malformed event
+// An absent matcher field matches nothing, and so does a non-string one: no string method sees
+// it, so a wrong type can't throw. dispatch() still fails on invalid JSON or a missing event name
 function stringField(event: Record<string, unknown>, field: string): string {
   const value = event[field]
-  if (value === undefined) return ''
-  if (typeof value !== 'string') throw new Error(`${field} must be a string`)
-  return value
+  return typeof value === 'string' ? value : ''
 }

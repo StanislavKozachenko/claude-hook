@@ -149,9 +149,11 @@ describe('getMatcherValue', () => {
     expect(getMatcherValue({ hook_event_name: 'FileChanged', file_path: 'C:\\Users\\foo\\project\\src\\index.ts' })).toBe('index.ts')
   })
 
-  test('throws a clear error for a non-string matcher field', () => {
-    expect(() => getMatcherValue({ hook_event_name: 'FileChanged', file_path: 123 })).toThrow('file_path must be a string')
-    expect(() => getMatcherValue({ hook_event_name: 'PreToolUse', tool_name: 123 })).toThrow('tool_name must be a string')
+  test('coerces a non-string matcher field to an empty value', () => {
+    expect(getMatcherValue({ hook_event_name: 'FileChanged', file_path: 123 })).toBe('')
+    expect(getMatcherValue({ hook_event_name: 'FileChanged', file_path: null })).toBe('')
+    expect(getMatcherValue({ hook_event_name: 'PreToolUse', tool_name: 123 })).toBe('')
+    expect(getMatcherValue({ hook_event_name: 'PreModelSwitch', to_model: 123 })).toBe('')
   })
 
   test('returns empty string for events without a matcher value', () => {
