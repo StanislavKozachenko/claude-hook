@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.5.0] - 2026-12-09
+
+### Added
+
+- add the Interrupt event (#277)
+
+### Fixed
+
+- build dist before packing (#299)
+- capture stdout before reading stdin (#297)
+- ignore the matcher until documented (#295)
+- coerce non-string matcher fields to empty (#293)
+- keep CLI-provided enums open (#291)
+- guard non-string matcher fields (#287)
+- reject newlines in setEnv values (#285)
+- type Notification.notification_type as a union (#281)
+- type SessionEnd reason as ExitReason (#279)
+
+### Changed
+
+- explain why setEnv rejects newlines (#289)
+- add read-only permissions to the workflow (#283)
+
+---
+
+
 ## [1.4.0] - 2026-12-08
 
 ### Added
