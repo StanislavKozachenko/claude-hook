@@ -13,6 +13,7 @@ import type {
   SessionEndEvent,
   StopEvent,
   StopFailureEvent,
+  InterruptEvent,
   SDKAssistantMessageError,
   BackgroundTaskSummary,
   SessionCronSummary,
@@ -607,6 +608,24 @@ export class StopFailureContext extends BaseContext {
   get error(): SDKAssistantMessageError { return this.event.error }
   get errorDetails(): string | undefined { return this.event.error_details }
   get lastAssistantMessage(): string | undefined { return this.event.last_assistant_message }
+}
+
+/**
+ * Interrupt fires when an interrupt ends the main conversation's turn. Its output is ignored,
+ * so the context is read-only — no `block()` and no setters. Claude Code routes it on `source`
+ * per the SDK types; the official hooks docs don't document the field yet (SDK 0.3.337, docs lag).
+ */
+export class InterruptContext extends BaseContext {
+  declare readonly event: InterruptEvent
+
+  constructor(event: InterruptEvent) { super(event) }
+
+  /** Who stopped the turn */
+  get source(): 'user' | 'session' | 'system' { return this.event.source }
+  /** What ended the turn */
+  get reason(): 'stop' | 'permission_denied' | 'rewind' | 'other' { return this.event.reason }
+  /** How the stop arrived, where that is known */
+  get via(): 'terminal' | 'client' | undefined { return this.event.via }
 }
 
 export class ElicitationResultContext extends BaseContext {

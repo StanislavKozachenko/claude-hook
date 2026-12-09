@@ -411,6 +411,29 @@ describe('dispatch()', () => {
     expect(await hook.dispatch(skillCommand('PowerShell', 'rm -rf build'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
   })
 
+  test('Interrupt routes on source and its output is ignored', async () => {
+    const seen: string[] = []
+    const hook = createHook()
+      .on('Interrupt', 'user', (ctx) => { seen.push(`${ctx.source}:${ctx.reason}:${ctx.via}`) })
+      .on('Interrupt', 'system', () => { seen.push('system') })
+
+    const interrupt = (source: 'user' | 'session' | 'system') => ({
+      session_id: 's',
+      transcript_path: 't',
+      cwd: '.',
+      hook_event_name: 'Interrupt' as const,
+      source,
+      reason: 'stop' as const,
+      via: 'terminal' as const,
+    })
+
+    expect(await hook.dispatch(interrupt('user'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
+    expect(seen).toEqual(['user:stop:terminal'])
+    // a non-matching source doesn't run its handler
+    expect(await hook.dispatch(interrupt('session'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
+    expect(seen).toEqual(['user:stop:terminal'])
+  })
+
   test('PostToolUse block() exits 2 with the reason for Claude and keeps the JSON output', async () => {
     const hook = createHook().on('PostToolUse', 'Edit', (ctx) => {
       ctx.addContext('lint ran')

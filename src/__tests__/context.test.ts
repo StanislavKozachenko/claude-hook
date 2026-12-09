@@ -1,8 +1,8 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { PreToolUseContext, PermissionDeniedContext, PermissionRequestContext, UserPromptSubmitContext, UserPromptExpansionContext, PreSkillShellCommandContext, PostToolUseContext, FileChangedContext, CwdChangedContext, ElicitationContext, SessionStartContext, SessionEndContext, SubagentStartContext, ConfigChangeContext, TeammateIdleContext, PreCompactContext, PostCompactContext, PostToolBatchContext, StopContext, StopFailureContext, ElicitationResultContext, NotificationContext, InstructionsLoadedContext, TaskCreatedContext, TaskCompletedContext, WorktreeCreateContext, WorktreeRemoveContext, SetupContext, DirectoryAddedContext, MessageDisplayContext, PreModelSwitchContext, PostModelSwitchContext, GenericContext } from '../context'
-import type { BashToolInput, ReadToolInput, WebFetchToolInput, WebSearchToolInput, AgentToolInput, MonitorToolInput, AskUserQuestionToolInput, ExitPlanModeToolInput, PreToolUseEvent, PostToolUseEvent, PostToolUseFailureEvent, UserPromptSubmitEvent, UserPromptExpansionEvent, PreSkillShellCommandEvent, FileChangedEvent, CwdChangedEvent, ElicitationEvent, SessionStartEvent, SessionEndEvent, SubagentStartEvent, ConfigChangeEvent, TeammateIdleEvent, PreCompactEvent, PostCompactEvent, PostToolBatchEvent, PermissionRequestEvent, PermissionDeniedEvent, StopEvent, SubagentStopEvent, StopFailureEvent, ElicitationResultEvent, NotificationEvent, InstructionsLoadedEvent, TaskCreatedEvent, TaskCompletedEvent, WorktreeCreateEvent, WorktreeRemoveEvent, SetupEvent, DirectoryAddedEvent, MessageDisplayEvent, PreModelSwitchEvent, PostModelSwitchEvent } from '../types'
+import { PreToolUseContext, PermissionDeniedContext, PermissionRequestContext, UserPromptSubmitContext, UserPromptExpansionContext, PreSkillShellCommandContext, PostToolUseContext, FileChangedContext, CwdChangedContext, ElicitationContext, SessionStartContext, SessionEndContext, InterruptContext, SubagentStartContext, ConfigChangeContext, TeammateIdleContext, PreCompactContext, PostCompactContext, PostToolBatchContext, StopContext, StopFailureContext, ElicitationResultContext, NotificationContext, InstructionsLoadedContext, TaskCreatedContext, TaskCompletedContext, WorktreeCreateContext, WorktreeRemoveContext, SetupContext, DirectoryAddedContext, MessageDisplayContext, PreModelSwitchContext, PostModelSwitchContext, GenericContext } from '../context'
+import type { BashToolInput, ReadToolInput, WebFetchToolInput, WebSearchToolInput, AgentToolInput, MonitorToolInput, AskUserQuestionToolInput, ExitPlanModeToolInput, PreToolUseEvent, PostToolUseEvent, PostToolUseFailureEvent, UserPromptSubmitEvent, UserPromptExpansionEvent, PreSkillShellCommandEvent, FileChangedEvent, CwdChangedEvent, ElicitationEvent, SessionStartEvent, SessionEndEvent, InterruptEvent, SubagentStartEvent, ConfigChangeEvent, TeammateIdleEvent, PreCompactEvent, PostCompactEvent, PostToolBatchEvent, PermissionRequestEvent, PermissionDeniedEvent, StopEvent, SubagentStopEvent, StopFailureEvent, ElicitationResultEvent, NotificationEvent, InstructionsLoadedEvent, TaskCreatedEvent, TaskCompletedEvent, WorktreeCreateEvent, WorktreeRemoveEvent, SetupEvent, DirectoryAddedEvent, MessageDisplayEvent, PreModelSwitchEvent, PostModelSwitchEvent } from '../types'
 
 const baseEvent = {
   session_id: 'sess1',
@@ -1051,6 +1051,36 @@ describe('StopFailureContext', () => {
     const ctx = new StopFailureContext({ ...baseEvent, hook_event_name: 'StopFailure', error: 'unknown' })
     expect(ctx.errorDetails).toBeUndefined()
     expect(ctx.lastAssistantMessage).toBeUndefined()
+  })
+})
+
+describe('InterruptContext', () => {
+  const event: InterruptEvent = {
+    ...baseEvent,
+    hook_event_name: 'Interrupt',
+    source: 'user',
+    reason: 'stop',
+    via: 'terminal',
+  }
+
+  test('source, reason and via accessors', () => {
+    const ctx = new InterruptContext(event)
+    expect(ctx.source).toBe('user')
+    expect(ctx.reason).toBe('stop')
+    expect(ctx.via).toBe('terminal')
+  })
+
+  test('via is undefined when absent', () => {
+    const ctx = new InterruptContext({ ...baseEvent, hook_event_name: 'Interrupt', source: 'system', reason: 'permission_denied' })
+    expect(ctx.source).toBe('system')
+    expect(ctx.reason).toBe('permission_denied')
+    expect(ctx.via).toBeUndefined()
+  })
+
+  test('produces no output: the event is read-only', () => {
+    const ctx = new InterruptContext(event)
+    expect(ctx._getOutput()).toEqual({})
+    expect(ctx._isBlocked()).toBe(false)
   })
 })
 

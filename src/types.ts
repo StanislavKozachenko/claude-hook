@@ -12,6 +12,7 @@ export type HookEventName =
   | 'SessionEnd'
   | 'Stop'
   | 'StopFailure'
+  | 'Interrupt'
   | 'SubagentStart'
   | 'SubagentStop'
   | 'TaskCreated'
@@ -346,6 +347,22 @@ export interface StopFailureEvent extends BaseEvent {
   last_assistant_message?: string
 }
 
+/**
+ * Fires once when an interrupt ends the main conversation's turn. Its output is ignored, so
+ * the context exposes the payload only. The payload comes from the SDK types (0.3.337): the
+ * official hooks docs have no Interrupt section yet, so `source` as the matcher field is the
+ * SDK shape, not a documented one (docs lag) — it follows SessionStart/ConfigChange/DirectoryAdded.
+ */
+export interface InterruptEvent extends BaseEvent {
+  hook_event_name: 'Interrupt'
+  /** Who stopped the turn: a person, another session's Claude, or system machinery */
+  source: 'user' | 'session' | 'system'
+  /** What ended the turn: a stop, a denied permission, a rewind, or anything else */
+  reason: 'stop' | 'permission_denied' | 'rewind' | 'other'
+  /** How the stop arrived, where that is known: at this terminal, or from a client */
+  via?: 'terminal' | 'client'
+}
+
 export interface SubagentStopEvent extends BaseEvent {
   hook_event_name: 'SubagentStop'
   stop_hook_active: boolean
@@ -577,6 +594,7 @@ export type AnyEvent =
   | SessionEndEvent
   | StopEvent
   | StopFailureEvent
+  | InterruptEvent
   | SubagentStartEvent
   | SubagentStopEvent
   | TaskCreatedEvent
