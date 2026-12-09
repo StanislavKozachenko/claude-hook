@@ -1,7 +1,7 @@
 // Compile-time checks of the public typings, enforced by `npm run lint` (tsc -p tsconfig.test.json).
 // Handlers are only registered, never run — the jest test just keeps this a valid suite.
 import { createHook } from '../index'
-import type { ExitReason, NotificationType } from '../index'
+import type { ExitReason, McpServerProvenance, NotificationType } from '../index'
 
 const hook = createHook()
 
@@ -74,6 +74,15 @@ hook.on('Notification', '*', (ctx) => {
 
 // '*' gets the shared BaseContext
 hook.on('*', '*', (ctx) => { ctx.setSystemMessage('hi') })
+
+// McpServerProvenance.built_in marks a Claude Desktop / VS Code server: the literal `true` when present
+hook.on('PreToolUse', '*', (ctx) => {
+  const builtIn: true | undefined = ctx.mcpServer?.built_in
+  const provenance: McpServerProvenance = { name: 'github', source: 'sdk', built_in: true }
+  void builtIn; void provenance
+})
+// @ts-expect-error — built_in is `true` when present, never `false`
+hook.on('PreToolUse', '*', (ctx) => { const provenance: McpServerProvenance = { name: 'github', source: 'sdk', built_in: false }; void provenance })
 
 test('typings compile (checked by tsc, not at runtime)', () => {
   expect(hook).toBeDefined()

@@ -262,9 +262,10 @@ describe('PreToolUseContext', () => {
     expect(ctx.mcpServer).toBeUndefined()
   })
 
-  test('mcpServer accessor returns name/source when present', () => {
-    const ctx = new PreToolUseContext({ ...preToolEvent, mcp_server: { name: 'github', source: 'user' } })
-    expect(ctx.mcpServer).toEqual({ name: 'github', source: 'user' })
+  test('mcpServer accessor returns name/source/built_in when present', () => {
+    const ctx = new PreToolUseContext({ ...preToolEvent, mcp_server: { name: 'github', source: 'user', built_in: true } })
+    expect(ctx.mcpServer).toEqual({ name: 'github', source: 'user', built_in: true })
+    expect(ctx.mcpServer?.built_in).toBe(true)
   })
 })
 
@@ -345,9 +346,10 @@ describe('PermissionRequestContext', () => {
     expect(ctx.mcpServer).toBeUndefined()
   })
 
-  test('mcpServer accessor returns name/source when present', () => {
-    const ctx = new PermissionRequestContext({ ...permissionRequestEvent, mcp_server: { name: 'github', source: 'plugin' } })
-    expect(ctx.mcpServer).toEqual({ name: 'github', source: 'plugin' })
+  test('mcpServer accessor returns name/source/built_in when present', () => {
+    const ctx = new PermissionRequestContext({ ...permissionRequestEvent, mcp_server: { name: 'github', source: 'plugin', built_in: true } })
+    expect(ctx.mcpServer).toEqual({ name: 'github', source: 'plugin', built_in: true })
+    expect(ctx.mcpServer?.built_in).toBe(true)
   })
 })
 
@@ -1607,7 +1609,7 @@ describe('PermissionDeniedContext', () => {
     tool_input: { command: 'rm -rf /tmp/build' },
     tool_use_id: 'toolu_1',
     reason: '[Irreversible Local Destruction]',
-    mcp_server: { name: 'gh', source: 'user' },
+    mcp_server: { name: 'gh', source: 'user', built_in: true },
   }
 
   test('accessors', () => {
@@ -1616,7 +1618,8 @@ describe('PermissionDeniedContext', () => {
     expect(ctx.input.command).toBe('rm -rf /tmp/build')
     expect(ctx.toolUseId).toBe('toolu_1')
     expect(ctx.reason).toBe('[Irreversible Local Destruction]')
-    expect(ctx.mcpServer).toEqual({ name: 'gh', source: 'user' })
+    expect(ctx.mcpServer).toEqual({ name: 'gh', source: 'user', built_in: true })
+    expect(ctx.mcpServer?.built_in).toBe(true)
     expect(ctx.hookEventName).toBe('PermissionDenied')
   })
 
