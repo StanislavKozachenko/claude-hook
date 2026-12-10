@@ -424,7 +424,7 @@ hook.on('SessionStart', '*', (ctx) => {
 ### `FileChangedContext`
 
 ```ts
-hook.on('FileChanged', '.env|.envrc', (ctx) => {
+hook.on('FileChanged', '^\\.env$|^\\.envrc$', (ctx) => {
   ctx.filePath   // absolute path to changed file
   ctx.changeType // 'change' | 'add' | 'unlink'
   ctx.setEnv('UPDATED', '1')
@@ -432,6 +432,10 @@ hook.on('FileChanged', '.env|.envrc', (ctx) => {
   ctx.setSystemMessage('env file changed, session restart recommended')  // brief terminal notification
 })
 ```
+
+> A matcher with a `.` in it is a regex, and `.` is a metacharacter: the naive `'.env|.envrc'`
+> also matches `myenv` or `xenvrc`. Escape and anchor it, like above, to match only the
+> literal names.
 
 > `FileChanged` fires after the file has already changed on disk, so there is no
 > `block()` — to tell the user something, use `ctx.setSystemMessage()`.

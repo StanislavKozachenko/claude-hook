@@ -153,6 +153,14 @@ describe('matchMatcher', () => {
     expect(matchMatcher('.env', '.envrc|.env', 'StopFailure')).toBe(true)
   })
 
+  test('a dot in a FileChanged matcher is a regex metacharacter: escape and anchor it', () => {
+    // the naive '.env|.envrc' also matches names like myenv — the README example anchors instead
+    expect(matchMatcher('myenv', '.env|.envrc', 'FileChanged')).toBe(true)
+    expect(matchMatcher('myenv', '^\\.env$|^\\.envrc$', 'FileChanged')).toBe(false)
+    expect(matchMatcher('.env', '^\\.env$|^\\.envrc$', 'FileChanged')).toBe(true)
+    expect(matchMatcher('.envrc', '^\\.env$|^\\.envrc$', 'FileChanged')).toBe(true)
+  })
+
   test('eventName omitted defaults to the general (wide) character class', () => {
     expect(matchMatcher('code-reviewer', 'code-reviewer')).toBe(true)
     expect(matchMatcher('Edit', 'Edit, Write')).toBe(true)
