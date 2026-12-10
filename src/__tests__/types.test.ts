@@ -1,7 +1,7 @@
 // Compile-time checks of the public typings, enforced by `npm run lint` (tsc -p tsconfig.test.json).
 // Handlers are only registered, never run — the jest test just keeps this a valid suite.
 import { createHook } from '../index'
-import type { ExitReason, McpServerProvenance, NotificationType } from '../index'
+import type { ExitReason, HookOutput, HookSpecificOutput, McpServerProvenance, NotificationType } from '../index'
 
 const hook = createHook()
 
@@ -83,6 +83,50 @@ hook.on('PreToolUse', '*', (ctx) => {
 })
 // @ts-expect-error — built_in is `true` when present, never `false`
 hook.on('PreToolUse', '*', (ctx) => { const provenance: McpServerProvenance = { name: 'github', source: 'sdk', built_in: false }; void provenance })
+
+// HookSpecificOutput is a discriminated union on hookEventName: each event accepts only the
+// fields Claude Code reads for it
+const preToolOutput: HookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: { command: 'ls' } }
+const skillCommandOutput: HookSpecificOutput = { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: 'no gh' }
+const permissionRequestOutput: HookSpecificOutput = { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'no' } }
+const messageDisplayOutput: HookSpecificOutput = { hookEventName: 'MessageDisplay', displayContent: 'plain text' }
+const stopOutput: HookSpecificOutput = { hookEventName: 'Stop', additionalContext: 'non-error feedback' }
+const sessionStartOutput: HookSpecificOutput = { hookEventName: 'SessionStart', sessionTitle: 'Fix login', watchPaths: ['src/**'], reloadSkills: true }
+void preToolOutput; void skillCommandOutput; void permissionRequestOutput
+void messageDisplayOutput; void stopOutput; void sessionStartOutput
+
+// @ts-expect-error — displayContent belongs to MessageDisplay
+const displayContentOnPreToolUse: HookSpecificOutput = { hookEventName: 'PreToolUse', displayContent: 'x' }
+// @ts-expect-error — permissionDecision belongs to PreToolUse, PreSkillShellCommand and PreModelSwitch
+const decisionOnMessageDisplay: HookSpecificOutput = { hookEventName: 'MessageDisplay', permissionDecision: 'allow' }
+// @ts-expect-error — updatedInput belongs to PreToolUse and PreSkillShellCommand
+const updatedInputOnStop: HookSpecificOutput = { hookEventName: 'Stop', updatedInput: {} }
+// @ts-expect-error — PermissionRequest carries a decision and nothing else
+const contextOnPermissionRequest: HookSpecificOutput = { hookEventName: 'PermissionRequest', additionalContext: 'x' }
+// @ts-expect-error — defer never reaches a model switch, which has no later resume
+const deferOnPreModelSwitch: HookSpecificOutput = { hookEventName: 'PreModelSwitch', permissionDecision: 'defer' }
+void displayContentOnPreToolUse; void decisionOnMessageDisplay; void updatedInputOnStop
+void contextOnPermissionRequest; void deferOnPreModelSwitch
+
+// Every context's own output is a HookSpecificOutput, and the union narrows on hookEventName
+hook.on('PreToolUse', '*', (ctx) => {
+  const out: HookSpecificOutput | undefined = ctx._getOutput().hookSpecificOutput
+  void out
+})
+hook.on('PostToolUse', '*', (ctx) => {
+  const out: HookOutput = ctx._getOutput()
+  void out
+})
+
+function describeOutput(output: HookSpecificOutput): string | undefined {
+  switch (output.hookEventName) {
+    case 'PreToolUse': return output.permissionDecisionReason
+    case 'Stop': return output.additionalContext
+    case 'MessageDisplay': return output.displayContent
+    default: return undefined
+  }
+}
+void describeOutput
 
 test('typings compile (checked by tsc, not at runtime)', () => {
   expect(hook).toBeDefined()

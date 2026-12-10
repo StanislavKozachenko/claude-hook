@@ -49,6 +49,7 @@ import type {
   McpServerProvenance,
   PermissionMode,
   PermissionDecision,
+  PermissionRequestDecision,
 } from './types.js'
 
 // Claude Code runs CLAUDE_ENV_FILE as shell code before each Bash command, and (v2.1.296+)
@@ -125,9 +126,31 @@ export class BaseContext {
     if (stopReason !== undefined) this._output.stopReason = stopReason
   }
 
+  // The output is a discriminated union on hookEventName: reading a field back means narrowing to
+  // the members that carry it first
+  protected currentAdditionalContext(): string | undefined {
+    const output = this._output.hookSpecificOutput
+    return output !== undefined && 'additionalContext' in output ? output.additionalContext : undefined
+  }
+
+  protected currentPermissionDecision(): PermissionDecision | undefined {
+    const output = this._output.hookSpecificOutput
+    return output !== undefined && 'permissionDecision' in output ? output.permissionDecision : undefined
+  }
+
+  protected currentDecision(): PermissionRequestDecision | undefined {
+    const output = this._output.hookSpecificOutput
+    return output !== undefined && 'decision' in output ? output.decision : undefined
+  }
+
+  protected currentAction(): 'accept' | 'decline' | 'cancel' | undefined {
+    const output = this._output.hookSpecificOutput
+    return output !== undefined && 'action' in output ? output.action : undefined
+  }
+
   // Every handler matching an event shares one ctx — append so each one's context survives
   protected appendContext(text: string): string {
-    const previous = this._output.hookSpecificOutput?.additionalContext
+    const previous = this.currentAdditionalContext()
     return previous === undefined ? text : `${previous}\n${text}`
   }
 
@@ -172,7 +195,7 @@ export class PreToolUseContext<T extends ToolInput = ToolInput> extends BaseCont
   }
 
   private setPermissionDecision(decision: PermissionDecision, reason: string | undefined): void {
-    if (outranks(this._output.hookSpecificOutput?.permissionDecision, decision)) return
+    if (outranks(this.currentPermissionDecision(), decision)) return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
       hookEventName: this.event.hook_event_name,
@@ -241,7 +264,7 @@ export class PermissionRequestContext<T extends ToolInput = ToolInput> extends B
 
   /** Grants the permission. Ignored after a `deny()`: a later handler can't loosen an earlier one's verdict. */
   allow(options?: { updatedInput?: Record<string, unknown>; updatedPermissions?: PermissionUpdate[] }): void {
-    if (this._output.hookSpecificOutput?.decision?.behavior === 'deny') return
+    if (this.currentDecision()?.behavior === 'deny') return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
       hookEventName: 'PermissionRequest',
@@ -281,38 +304,38 @@ export class PostToolUseContext<T extends ToolInput = ToolInput> extends BaseCon
   }
 
   addContext(text: string): void {
-    this._output.hookSpecificOutput = {
-      ...this._output.hookSpecificOutput,
-      hookEventName: this.event.hook_event_name,
-      additionalContext: this.appendContext(text),
-    }
+    this.write({ additionalContext: this.appendContext(text) })
   }
 
   /** `PostToolUse` only — ignored on `PostToolUseFailure`. Seen by the auto-mode permission classifier. */
   setClassifierContext(text: string): void {
-    this._output.hookSpecificOutput = {
-      ...this._output.hookSpecificOutput,
-      hookEventName: this.event.hook_event_name,
-      classifierContext: text,
-    }
+    this.write({ classifierContext: text })
   }
 
   /** Replaces the tool output sent to the model. `PostToolUse` only — a failed call's output can't be rewritten. */
   setUpdatedToolOutput(output: unknown): void {
-    this._output.hookSpecificOutput = {
-      ...this._output.hookSpecificOutput,
-      hookEventName: this.event.hook_event_name,
-      updatedToolOutput: output,
-    }
+    this.write({ updatedToolOutput: output })
   }
 
   /** Same as `setUpdatedToolOutput()`, MCP tools only. `PostToolUse` only. */
   setUpdatedMCPToolOutput(output: unknown): void {
-    this._output.hookSpecificOutput = {
-      ...this._output.hookSpecificOutput,
-      hookEventName: this.event.hook_event_name,
-      updatedMCPToolOutput: output,
-    }
+    this.write({ updatedMCPToolOutput: output })
+  }
+
+  // PostToolUse and PostToolUseFailure are separate members of HookSpecificOutput: an object that
+  // carries the union of both names belongs to neither, so the running event picks the member.
+  // Dropping the previous name keeps `hookEventName` first in the printed JSON, as it was
+  private write(fields: {
+    additionalContext?: string
+    classifierContext?: string
+    updatedToolOutput?: unknown
+    updatedMCPToolOutput?: unknown
+  }): void {
+    const merged: { hookEventName?: string; [field: string]: unknown } = { ...this._output.hookSpecificOutput, ...fields }
+    const { hookEventName: _previous, ...rest } = merged
+    this._output.hookSpecificOutput = this.event.hook_event_name === 'PostToolUse'
+      ? { hookEventName: 'PostToolUse', ...rest }
+      : { hookEventName: 'PostToolUseFailure', ...rest }
   }
 }
 
@@ -449,7 +472,7 @@ export class PreSkillShellCommandContext extends BaseContext {
   // deny > defer > ask, the same resolution Claude Code applies across hooks: a later, weaker
   // decision from another handler on the same ctx can't loosen an earlier one's verdict
   private setPermissionDecision(decision: 'deny' | 'ask' | 'defer', reason: string | undefined): void {
-    if (outranks(this._output.hookSpecificOutput?.permissionDecision, decision)) return
+    if (outranks(this.currentPermissionDecision(), decision)) return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
       hookEventName: 'PreSkillShellCommand',
@@ -629,7 +652,7 @@ export class ElicitationContext extends BaseContext {
 
   // Claude Code lets a decline from one hook override another's accept or cancel — handlers do the same
   private declined(): boolean {
-    return this._output.hookSpecificOutput?.action === 'decline'
+    return this.currentAction() === 'decline'
   }
 
   cancel(): void {
@@ -805,7 +828,7 @@ export class PreModelSwitchContext extends BaseContext {
   }
 
   private setPermissionDecision(decision: 'allow' | 'ask' | 'deny', reason: string | undefined): void {
-    if (outranks(this._output.hookSpecificOutput?.permissionDecision, decision)) return
+    if (outranks(this.currentPermissionDecision(), decision)) return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
       hookEventName: 'PreModelSwitch',

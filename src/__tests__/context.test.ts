@@ -2,7 +2,14 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { PreToolUseContext, PermissionDeniedContext, PermissionRequestContext, UserPromptSubmitContext, UserPromptExpansionContext, PreSkillShellCommandContext, PostToolUseContext, FileChangedContext, CwdChangedContext, ElicitationContext, SessionStartContext, SessionEndContext, InterruptContext, SubagentStartContext, ConfigChangeContext, TeammateIdleContext, PreCompactContext, PostCompactContext, PostToolBatchContext, StopContext, StopFailureContext, ElicitationResultContext, NotificationContext, InstructionsLoadedContext, TaskCreatedContext, TaskCompletedContext, WorktreeCreateContext, WorktreeRemoveContext, SetupContext, DirectoryAddedContext, MessageDisplayContext, PreModelSwitchContext, PostModelSwitchContext, GenericContext } from '../context'
+import type { BaseContext } from '../context'
 import type { BashToolInput, ReadToolInput, WebFetchToolInput, WebSearchToolInput, AgentToolInput, MonitorToolInput, AskUserQuestionToolInput, ExitPlanModeToolInput, PreToolUseEvent, PostToolUseEvent, PostToolUseFailureEvent, UserPromptSubmitEvent, UserPromptExpansionEvent, PreSkillShellCommandEvent, FileChangedEvent, CwdChangedEvent, ElicitationEvent, SessionStartEvent, SessionEndEvent, InterruptEvent, SubagentStartEvent, ConfigChangeEvent, TeammateIdleEvent, PreCompactEvent, PostCompactEvent, PostToolBatchEvent, PermissionRequestEvent, PermissionDeniedEvent, StopEvent, SubagentStopEvent, StopFailureEvent, ElicitationResultEvent, NotificationEvent, InstructionsLoadedEvent, TaskCreatedEvent, TaskCompletedEvent, WorktreeCreateEvent, WorktreeRemoveEvent, SetupEvent, DirectoryAddedEvent, MessageDisplayEvent, PreModelSwitchEvent, PostModelSwitchEvent } from '../types'
+
+// HookSpecificOutput is a discriminated union on hookEventName: these assertions check the JSON a
+// hook prints, so they read the emitted shape instead of narrowing to one member per event
+function output(ctx: BaseContext): Record<string, unknown> | undefined {
+  return ctx._getOutput().hookSpecificOutput as Record<string, unknown> | undefined
+}
 
 const baseEvent = {
   session_id: 'sess1',
@@ -185,13 +192,13 @@ describe('PreToolUseContext', () => {
   test('modify sets updatedInput in hookSpecificOutput', () => {
     const ctx = new PreToolUseContext(preToolEvent)
     ctx.modify({ command: 'echo safe' })
-    expect(ctx._getOutput().hookSpecificOutput?.updatedInput).toEqual({ command: 'echo safe' })
+    expect(output(ctx)?.updatedInput).toEqual({ command: 'echo safe' })
   })
 
   test('addContext sets additionalContext', () => {
     const ctx = new PreToolUseContext(preToolEvent)
     ctx.addContext('extra info')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('extra info')
+    expect(output(ctx)?.additionalContext).toBe('extra info')
   })
 
   test('addContext called again appends instead of replacing', () => {
@@ -199,14 +206,14 @@ describe('PreToolUseContext', () => {
     ctx.addContext('from the first handler')
     ctx.allow()
     ctx.addContext('from the second handler')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('from the first handler\nfrom the second handler')
-    expect(ctx._getOutput().hookSpecificOutput?.permissionDecision).toBe('allow')
+    expect(output(ctx)?.additionalContext).toBe('from the first handler\nfrom the second handler')
+    expect(output(ctx)?.permissionDecision).toBe('allow')
   })
 
   test('allow sets permissionDecision', () => {
     const ctx = new PreToolUseContext(preToolEvent)
     ctx.allow()
-    expect(ctx._getOutput().hookSpecificOutput?.permissionDecision).toBe('allow')
+    expect(output(ctx)?.permissionDecision).toBe('allow')
   })
 
   test.each(['allow', 'ask', 'defer'] as const)('%s sets permissionDecision and optional reason', (decision) => {
@@ -243,7 +250,7 @@ describe('PreToolUseContext', () => {
     ctx.defer()
     ctx.ask()
     ctx.allow()
-    expect(ctx._getOutput().hookSpecificOutput?.permissionDecision).toBe('defer')
+    expect(output(ctx)?.permissionDecision).toBe('defer')
   })
 
   test('toolName and input accessors', () => {
@@ -314,7 +321,7 @@ describe('PermissionRequestContext', () => {
   test('allow with updatedInput and updatedPermissions', () => {
     const ctx = new PermissionRequestContext(permissionRequestEvent)
     ctx.allow({ updatedInput: { command: 'echo safe' }, updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] })
-    expect(ctx._getOutput().hookSpecificOutput?.decision).toEqual({
+    expect(output(ctx)?.decision).toEqual({
       behavior: 'allow',
       updatedInput: { command: 'echo safe' },
       updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
@@ -324,7 +331,7 @@ describe('PermissionRequestContext', () => {
   test('deny emits the nested decision object with behavior deny', () => {
     const ctx = new PermissionRequestContext(permissionRequestEvent)
     ctx.deny('too dangerous', { interrupt: true })
-    expect(ctx._getOutput().hookSpecificOutput?.decision).toEqual({
+    expect(output(ctx)?.decision).toEqual({
       behavior: 'deny',
       message: 'too dangerous',
       interrupt: true,
@@ -334,7 +341,7 @@ describe('PermissionRequestContext', () => {
   test('deny with no arguments', () => {
     const ctx = new PermissionRequestContext(permissionRequestEvent)
     ctx.deny()
-    expect(ctx._getOutput().hookSpecificOutput?.decision).toEqual({
+    expect(output(ctx)?.decision).toEqual({
       behavior: 'deny',
       message: undefined,
       interrupt: undefined,
@@ -360,14 +367,14 @@ describe('PermissionRequestContext with several handlers', () => {
     const ctx = new PermissionRequestContext(event)
     ctx.deny('not in this repo')
     ctx.allow({ updatedInput: { command: 'true' } })
-    expect(ctx._getOutput().hookSpecificOutput?.decision).toEqual({ behavior: 'deny', message: 'not in this repo', interrupt: undefined })
+    expect(output(ctx)?.decision).toEqual({ behavior: 'deny', message: 'not in this repo', interrupt: undefined })
   })
 
   test('deny() after allow() replaces the allow', () => {
     const ctx = new PermissionRequestContext(event)
     ctx.allow()
     ctx.deny('second handler says no')
-    expect(ctx._getOutput().hookSpecificOutput?.decision).toMatchObject({ behavior: 'deny', message: 'second handler says no' })
+    expect(output(ctx)?.decision).toMatchObject({ behavior: 'deny', message: 'second handler says no' })
   })
 })
 
@@ -380,7 +387,7 @@ describe('PostToolUseContext', () => {
   test('addContext sets additionalContext', () => {
     const ctx = new PostToolUseContext(postToolEvent)
     ctx.addContext('done')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('done')
+    expect(output(ctx)?.additionalContext).toBe('done')
   })
 
   test('isInterrupt is undefined for PostToolUse', () => {
@@ -417,19 +424,19 @@ describe('PostToolUseContext', () => {
   test('setClassifierContext sets classifierContext in hookSpecificOutput', () => {
     const ctx = new PostToolUseContext(postToolEvent)
     ctx.setClassifierContext('user confirmed this destination')
-    expect(ctx._getOutput().hookSpecificOutput?.classifierContext).toBe('user confirmed this destination')
+    expect(output(ctx)?.classifierContext).toBe('user confirmed this destination')
   })
 
   test('setUpdatedToolOutput sets updatedToolOutput in hookSpecificOutput', () => {
     const ctx = new PostToolUseContext(postToolEvent)
     ctx.setUpdatedToolOutput({ redacted: true })
-    expect(ctx._getOutput().hookSpecificOutput?.updatedToolOutput).toEqual({ redacted: true })
+    expect(output(ctx)?.updatedToolOutput).toEqual({ redacted: true })
   })
 
   test('setUpdatedMCPToolOutput sets updatedMCPToolOutput in hookSpecificOutput', () => {
     const ctx = new PostToolUseContext(postToolEvent)
     ctx.setUpdatedMCPToolOutput({ redacted: true })
-    expect(ctx._getOutput().hookSpecificOutput?.updatedMCPToolOutput).toEqual({ redacted: true })
+    expect(output(ctx)?.updatedMCPToolOutput).toEqual({ redacted: true })
   })
 
   test('mcpServer accessor is undefined when omitted', () => {
@@ -471,7 +478,7 @@ describe('UserPromptSubmitContext', () => {
   test('setTitle sets sessionTitle', () => {
     const ctx = new UserPromptSubmitContext(promptEvent)
     ctx.setTitle('My Session')
-    expect(ctx._getOutput().hookSpecificOutput?.sessionTitle).toBe('My Session')
+    expect(output(ctx)?.sessionTitle).toBe('My Session')
   })
 
   test('source and sessionTitle accessors', () => {
@@ -489,7 +496,7 @@ describe('UserPromptSubmitContext', () => {
   test('suppressOriginalPrompt sets suppressOriginalPrompt in hookSpecificOutput', () => {
     const ctx = new UserPromptSubmitContext(promptEvent)
     ctx.suppressOriginalPrompt()
-    expect(ctx._getOutput().hookSpecificOutput?.suppressOriginalPrompt).toBe(true)
+    expect(output(ctx)?.suppressOriginalPrompt).toBe(true)
   })
 })
 
@@ -523,20 +530,20 @@ describe('UserPromptExpansionContext', () => {
   test('addContext sets additionalContext with correct hookEventName', () => {
     const ctx = new UserPromptExpansionContext(event)
     ctx.addContext('extra info')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('extra info')
-    expect(ctx._getOutput().hookSpecificOutput?.hookEventName).toBe('UserPromptExpansion')
+    expect(output(ctx)?.additionalContext).toBe('extra info')
+    expect(output(ctx)?.hookEventName).toBe('UserPromptExpansion')
   })
 
   test('setTitle sets sessionTitle', () => {
     const ctx = new UserPromptExpansionContext(event)
     ctx.setTitle('Slash Session')
-    expect(ctx._getOutput().hookSpecificOutput?.sessionTitle).toBe('Slash Session')
+    expect(output(ctx)?.sessionTitle).toBe('Slash Session')
   })
 
   test('suppressOriginalPrompt sets suppressOriginalPrompt in hookSpecificOutput', () => {
     const ctx = new UserPromptExpansionContext(event)
     ctx.suppressOriginalPrompt()
-    expect(ctx._getOutput().hookSpecificOutput?.suppressOriginalPrompt).toBe(true)
+    expect(output(ctx)?.suppressOriginalPrompt).toBe(true)
   })
 
   test('commandSource is undefined when omitted', () => {
@@ -657,7 +664,7 @@ describe('FileChangedContext', () => {
   test('setWatchPaths sets watchPaths in hookSpecificOutput', () => {
     const ctx = new FileChangedContext(event)
     ctx.setWatchPaths(['src/**/*.ts', 'README.md'])
-    expect(ctx._getOutput().hookSpecificOutput?.watchPaths).toEqual(['src/**/*.ts', 'README.md'])
+    expect(output(ctx)?.watchPaths).toEqual(['src/**/*.ts', 'README.md'])
   })
 
   test('has no block(): the change already happened, and exit 2 would drop watchPaths', () => {
@@ -683,7 +690,7 @@ describe('CwdChangedContext', () => {
   test('setWatchPaths sets watchPaths in hookSpecificOutput', () => {
     const ctx = new CwdChangedContext(event)
     ctx.setWatchPaths(['**/*.ts'])
-    expect(ctx._getOutput().hookSpecificOutput?.watchPaths).toEqual(['**/*.ts'])
+    expect(output(ctx)?.watchPaths).toEqual(['**/*.ts'])
   })
 })
 
@@ -728,27 +735,27 @@ describe('ElicitationContext', () => {
   test('accept sets action and content in hookSpecificOutput', () => {
     const ctx = new ElicitationContext(event)
     ctx.accept({ answer: '42' })
-    expect(ctx._getOutput().hookSpecificOutput?.action).toBe('accept')
-    expect(ctx._getOutput().hookSpecificOutput?.content).toEqual({ answer: '42' })
+    expect(output(ctx)?.action).toBe('accept')
+    expect(output(ctx)?.content).toEqual({ answer: '42' })
   })
 
   test('accept with no content', () => {
     const ctx = new ElicitationContext(event)
     ctx.accept()
-    expect(ctx._getOutput().hookSpecificOutput?.action).toBe('accept')
-    expect(ctx._getOutput().hookSpecificOutput?.content).toBeUndefined()
+    expect(output(ctx)?.action).toBe('accept')
+    expect(output(ctx)?.content).toBeUndefined()
   })
 
   test('decline sets action in hookSpecificOutput', () => {
     const ctx = new ElicitationContext(event)
     ctx.decline()
-    expect(ctx._getOutput().hookSpecificOutput?.action).toBe('decline')
+    expect(output(ctx)?.action).toBe('decline')
   })
 
   test('cancel sets action in hookSpecificOutput', () => {
     const ctx = new ElicitationContext(event)
     ctx.cancel()
-    expect(ctx._getOutput().hookSpecificOutput?.action).toBe('cancel')
+    expect(output(ctx)?.action).toBe('cancel')
   })
 })
 
@@ -792,7 +799,7 @@ describe('SubagentStartContext', () => {
   test('addContext sets additionalContext in hookSpecificOutput', () => {
     const ctx = new SubagentStartContext(event)
     ctx.addContext('extra briefing')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('extra briefing')
+    expect(output(ctx)?.additionalContext).toBe('extra briefing')
   })
 })
 
@@ -1066,15 +1073,15 @@ describe('StopContext', () => {
   test('addContext sets additionalContext for Stop', () => {
     const ctx = new StopContext(stopEvent)
     ctx.addContext('non-error feedback')
-    expect(ctx._getOutput().hookSpecificOutput?.hookEventName).toBe('Stop')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('non-error feedback')
+    expect(output(ctx)?.hookEventName).toBe('Stop')
+    expect(output(ctx)?.additionalContext).toBe('non-error feedback')
   })
 
   test('addContext reports the actual event name for SubagentStop', () => {
     const ctx = new StopContext(subagentStopEvent)
     ctx.addContext('non-error feedback')
-    expect(ctx._getOutput().hookSpecificOutput?.hookEventName).toBe('SubagentStop')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('non-error feedback')
+    expect(output(ctx)?.hookEventName).toBe('SubagentStop')
+    expect(output(ctx)?.additionalContext).toBe('non-error feedback')
   })
 })
 
@@ -1169,15 +1176,15 @@ describe('ElicitationResultContext', () => {
   test('overrideAction sets action and content in hookSpecificOutput', () => {
     const ctx = new ElicitationResultContext(event)
     ctx.overrideAction('decline', { reason: 'policy' })
-    expect(ctx._getOutput().hookSpecificOutput?.action).toBe('decline')
-    expect(ctx._getOutput().hookSpecificOutput?.content).toEqual({ reason: 'policy' })
+    expect(output(ctx)?.action).toBe('decline')
+    expect(output(ctx)?.content).toEqual({ reason: 'policy' })
   })
 
   test('overrideAction with no content', () => {
     const ctx = new ElicitationResultContext(event)
     ctx.overrideAction('cancel')
-    expect(ctx._getOutput().hookSpecificOutput?.action).toBe('cancel')
-    expect(ctx._getOutput().hookSpecificOutput?.content).toBeUndefined()
+    expect(output(ctx)?.action).toBe('cancel')
+    expect(output(ctx)?.content).toBeUndefined()
   })
 })
 
@@ -1208,7 +1215,7 @@ describe('NotificationContext', () => {
   test('addContext sets additionalContext in hookSpecificOutput', () => {
     const ctx = new NotificationContext(event)
     ctx.addContext('extra info')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('extra info')
+    expect(output(ctx)?.additionalContext).toBe('extra info')
   })
 })
 
@@ -1454,8 +1461,8 @@ describe('MessageDisplayContext', () => {
   test('setDisplayContent sets displayContent in hookSpecificOutput', () => {
     const ctx = new MessageDisplayContext(event)
     ctx.setDisplayContent('rewritten text')
-    expect(ctx._getOutput().hookSpecificOutput?.displayContent).toBe('rewritten text')
-    expect(ctx._getOutput().hookSpecificOutput?.hookEventName).toBe('MessageDisplay')
+    expect(output(ctx)?.displayContent).toBe('rewritten text')
+    expect(output(ctx)?.hookEventName).toBe('MessageDisplay')
   })
 })
 
@@ -1504,8 +1511,8 @@ describe('PreModelSwitchContext', () => {
   test('allow sets permissionDecision', () => {
     const ctx = new PreModelSwitchContext(event)
     ctx.allow()
-    expect(ctx._getOutput().hookSpecificOutput?.permissionDecision).toBe('allow')
-    expect(ctx._getOutput().hookSpecificOutput?.hookEventName).toBe('PreModelSwitch')
+    expect(output(ctx)?.permissionDecision).toBe('allow')
+    expect(output(ctx)?.hookEventName).toBe('PreModelSwitch')
   })
 
   test('ask sets permissionDecision ask with a reason', () => {
@@ -1568,8 +1575,8 @@ describe('PostModelSwitchContext', () => {
   test('addContext sets additionalContext', () => {
     const ctx = new PostModelSwitchContext(event)
     ctx.addContext('now running on opus')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('now running on opus')
-    expect(ctx._getOutput().hookSpecificOutput?.hookEventName).toBe('PostModelSwitch')
+    expect(output(ctx)?.additionalContext).toBe('now running on opus')
+    expect(output(ctx)?.hookEventName).toBe('PostModelSwitch')
   })
 })
 
@@ -1618,31 +1625,31 @@ describe('SessionStartContext', () => {
   test('addContext sets additionalContext in hookSpecificOutput', () => {
     const ctx = new SessionStartContext(event)
     ctx.addContext('extra info')
-    expect(ctx._getOutput().hookSpecificOutput?.additionalContext).toBe('extra info')
+    expect(output(ctx)?.additionalContext).toBe('extra info')
   })
 
   test('setInitialUserMessage sets initialUserMessage in hookSpecificOutput', () => {
     const ctx = new SessionStartContext(event)
     ctx.setInitialUserMessage('Continue where we left off')
-    expect(ctx._getOutput().hookSpecificOutput?.initialUserMessage).toBe('Continue where we left off')
+    expect(output(ctx)?.initialUserMessage).toBe('Continue where we left off')
   })
 
   test('setTitle sets sessionTitle in hookSpecificOutput', () => {
     const ctx = new SessionStartContext(event)
     ctx.setTitle('Fix login bug')
-    expect(ctx._getOutput().hookSpecificOutput?.sessionTitle).toBe('Fix login bug')
+    expect(output(ctx)?.sessionTitle).toBe('Fix login bug')
   })
 
   test('setWatchPaths sets watchPaths in hookSpecificOutput', () => {
     const ctx = new SessionStartContext(event)
     ctx.setWatchPaths(['src/**/*.ts'])
-    expect(ctx._getOutput().hookSpecificOutput?.watchPaths).toEqual(['src/**/*.ts'])
+    expect(output(ctx)?.watchPaths).toEqual(['src/**/*.ts'])
   })
 
   test('reloadSkills sets reloadSkills flag in hookSpecificOutput', () => {
     const ctx = new SessionStartContext(event)
     ctx.reloadSkills()
-    expect(ctx._getOutput().hookSpecificOutput?.reloadSkills).toBe(true)
+    expect(output(ctx)?.reloadSkills).toBe(true)
   })
 })
 
