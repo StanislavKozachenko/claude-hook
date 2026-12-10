@@ -700,7 +700,7 @@ hook.on('MessageDisplay', '*', (ctx) => {
 ```
 
 > Display-only — `setDisplayContent` changes what's shown, not the stored message.
-> Non-blocking, fires once per flush of every assistant message.
+> Non-blocking: it fires for every batch of lines an assistant message flushes to the screen, and only for messages that stream text — a message with no text, such as a tool-call-only response, never triggers it. In non-interactive runs (`claude -p`, the Agent SDK) it fires once per assistant message instead of once per flush, with `index` 0, `final` true and the whole message in `delta`.
 
 ### `PreModelSwitchContext`
 
