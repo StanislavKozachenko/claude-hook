@@ -1,4 +1,5 @@
 import { spawnSync } from 'child_process'
+import { Readable } from 'stream'
 import { createHook } from '../hook'
 import type { HookOptions } from '../hook'
 import type { AnyEvent } from '../types'
@@ -108,6 +109,90 @@ describe('run() failures outside the handler chain', () => {
     const withBom = runHook('edge-hook.ts', `\uFEFF${bashEvent.replace(/,/g, ',\r\n')}\r\n`)
     expect(withBom.code).toBe(0)
     expect(JSON.parse(withBom.stdout).hookSpecificOutput.permissionDecision).toBe('allow')
+  })
+})
+
+describe('run() parses the event JSON once', () => {
+  // run() owns process.stdin, process.stdout and process.exit: swap all three for the duration of
+  // one call, so the parse count is observable in-process rather than through a spawned child
+  const lifecycle = ['uncaughtException', 'unhandledRejection', 'beforeExit', 'exit'] as const
+  // The Process typings overload listeners()/removeListener() per event name with no untyped
+  // fallback, so the string-keyed EventEmitter surface is reached through a cast
+  const rawProcess = process as unknown as {
+    listeners(event: string): Function[]
+    removeListener(event: string, listener: Function): unknown
+  }
+
+  async function runInProcess(raw: string, hook = createHook().on('PreToolUse', 'Bash', (ctx) => ctx.allow('ok'))) {
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const record = (sink: string[]) => ((chunk: string | Uint8Array, encoding?: unknown, callback?: unknown): boolean => {
+      sink.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
+      const done = typeof encoding === 'function' ? encoding : callback
+      if (typeof done === 'function') (done as () => void)()
+      return true
+    }) as typeof process.stdout.write
+    const outSpy = jest.spyOn(process.stdout, 'write').mockImplementation(record(stdout))
+    const errSpy = jest.spyOn(process.stderr, 'write').mockImplementation(record(stderr))
+    let code: number | undefined
+    const exitSpy = jest.spyOn(process, 'exit').mockImplementation((exitCode?: string | number | null) => {
+      code = typeof exitCode === 'number' ? exitCode : Number(exitCode ?? 0)
+      throw new Error(`process.exit(${code})`)
+    })
+    const stdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin')
+    const before = new Map(lifecycle.map((name) => [name, rawProcess.listeners(name)]))
+    try {
+      Object.defineProperty(process, 'stdin', { value: Readable.from([Buffer.from(raw, 'utf8')]), configurable: true })
+      await hook.run()
+    } catch {
+      // the mocked process.exit() throws; run() has already written its output by then
+    } finally {
+      if (stdinDescriptor) Object.defineProperty(process, 'stdin', stdinDescriptor)
+      outSpy.mockRestore()
+      errSpy.mockRestore()
+      exitSpy.mockRestore()
+      for (const name of lifecycle) {
+        for (const listener of rawProcess.listeners(name)) {
+          if (!before.get(name)?.includes(listener)) rawProcess.removeListener(name, listener)
+        }
+      }
+    }
+    return { code, stdout: stdout.join(''), stderr: stderr.join('') }
+  }
+
+  test('a valid event is parsed once and still routed', async () => {
+    const parse = jest.spyOn(JSON, 'parse')
+    try {
+      const res = await runInProcess(bashEvent)
+      expect(parse).toHaveBeenCalledTimes(1)
+      expect(res.code).toBe(0)
+      expect(JSON.parse(res.stdout).hookSpecificOutput).toEqual({ hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'ok' })
+      expect(res.stderr).toBe('')
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
+  test('invalid JSON is parsed once and fails with the same message', async () => {
+    const parse = jest.spyOn(JSON, 'parse')
+    try {
+      const res = await runInProcess('not json')
+      expect(parse).toHaveBeenCalledTimes(1)
+      expect(res).toEqual({ code: 1, stdout: '', stderr: 'claude-hook: failed to parse stdin JSON\n' })
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
+  test('empty stdin never reaches JSON.parse', async () => {
+    const parse = jest.spyOn(JSON, 'parse')
+    try {
+      const res = await runInProcess('')
+      expect(parse).not.toHaveBeenCalled()
+      expect(res).toEqual({ code: 1, stdout: '', stderr: 'claude-hook: stdin is empty, expected the hook event JSON\n' })
+    } finally {
+      parse.mockRestore()
+    }
   })
 })
 

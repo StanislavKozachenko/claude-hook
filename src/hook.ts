@@ -210,14 +210,26 @@ function readStdin(): Promise<string> {
   })
 }
 
-// For the failure message and the per-event onFailure rules, before dispatch() has parsed anything
-function peekEventName(raw: string): string | undefined {
+// stdin is one JSON event, and both the name and the routing need it: parse it once here, so
+// run() and dispatch() never read the same bytes twice
+type ParsedInput = { event: unknown } | { error: string }
+
+function parseInput(raw: string): ParsedInput {
+  // A BOM (PowerShell pipes add one) isn't JSON whitespace
+  const text = raw.replace(/^\uFEFF/, '')
+  if (text.trim() === '') return { error: 'stdin is empty, expected the hook event JSON' }
   try {
-    const name = (JSON.parse(raw.replace(/^\uFEFF/, '')) as { hook_event_name?: unknown } | null)?.hook_event_name
-    return typeof name === 'string' ? name : undefined
+    return { event: JSON.parse(text) }
   } catch {
-    return undefined
+    return { error: 'failed to parse stdin JSON' }
   }
+}
+
+// The event name for the failure message and the per-event onFailure rules, before the event is
+// validated: a scalar, null or a payload without a string hook_event_name names no event
+function eventNameOf(event: unknown): string | undefined {
+  const name = (event as { hook_event_name?: unknown } | null | undefined)?.hook_event_name
+  return typeof name === 'string' ? name : undefined
 }
 
 // Anything a handler prints on stdout (console.log) lands next to the JSON output, and Claude Code
@@ -356,20 +368,19 @@ export class HookHandler {
    * Accepts the event object or its raw JSON text.
    */
   async dispatch(input: AnyEvent | string): Promise<HookResult> {
-    this.failed = false
-    let event: AnyEvent
     if (typeof input === 'string') {
-      // A BOM (PowerShell pipes add one) isn't JSON whitespace
-      const text = input.replace(/^\uFEFF/, '')
-      if (text.trim() === '') return this.fail('stdin is empty, expected the hook event JSON')
-      try {
-        event = JSON.parse(text) as AnyEvent
-      } catch {
-        return this.fail('failed to parse stdin JSON')
-      }
-    } else {
-      event = input
+      const parsed = parseInput(input)
+      if ('error' in parsed) return this.fail(parsed.error)
+      return this.dispatchEvent(parsed.event)
     }
+    return this.dispatchEvent(input)
+  }
+
+  // Routing and handlers for an event that is already parsed: run() reuses this instead of
+  // handing the raw text to dispatch() and paying for a second JSON.parse
+  private async dispatchEvent(parsedEvent: unknown): Promise<HookResult> {
+    this.failed = false
+    const event = parsedEvent as AnyEvent
     if (typeof event !== 'object' || event === null || typeof event.hook_event_name !== 'string') {
       return this.fail('stdin JSON is not a hook event (no hook_event_name)')
     }
@@ -444,7 +455,10 @@ export class HookHandler {
       return exit(exitCode, stdout, stderr)
     }
 
-    const eventName = peekEventName(raw)
+    // Parse once: the name feeds the failure message and the onFailure rules, and the parsed
+    // event goes straight to routing — no second JSON.parse of the same text
+    const parsed = parseInput(raw)
+    const eventName = eventNameOf('error' in parsed ? undefined : parsed.event)
     let finished = false
     const finish = (res: HookResult, failed: boolean): Promise<never> => {
       finished = true
@@ -473,7 +487,7 @@ export class HookHandler {
       }
     })
 
-    const res = await this.dispatch(raw)
+    const res = 'error' in parsed ? this.fail(parsed.error) : await this.dispatchEvent(parsed.event)
     // One turn of the event loop, so a rejection nobody awaited surfaces before the result is final
     await new Promise((resolve) => setImmediate(resolve))
     if (finished) return
