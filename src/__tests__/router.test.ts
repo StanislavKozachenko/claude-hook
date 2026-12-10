@@ -88,6 +88,41 @@ describe('matchMatcher', () => {
 
   test('invalid regex falls back to false', () => {
     expect(matchMatcher('Bash', '[')).toBe(false)
+    // cached as non-matching: the second call must not recompile-and-throw either
+    expect(matchMatcher('Bash', '[')).toBe(false)
+  })
+
+  test('repeated calls return the same result: the cached regex carries no state between calls', () => {
+    // a g/y-style regex would advance lastIndex and alternate; the cached one must not
+    expect(Array.from({ length: 4 }, () => matchMatcher('xa-by', 'a-b', 'FileChanged'))).toEqual([true, true, true, true])
+    expect(Array.from({ length: 4 }, () => matchMatcher('xb-ay', 'a-b', 'FileChanged'))).toEqual([false, false, false, false])
+  })
+
+  test('compiles each matcher once, not once per call', () => {
+    let compiled = 0
+    class CountingRegExp extends RegExp {
+      constructor(pattern: string | RegExp) {
+        super(pattern)
+        compiled += 1
+      }
+    }
+    const original = globalThis.RegExp
+    globalThis.RegExp = CountingRegExp as unknown as RegExpConstructor
+    try {
+      expect(matchMatcher('fresh-mcp__memory__store', 'fresh-mcp__.*')).toBe(true)
+      expect(matchMatcher('fresh-mcp__memory__store', 'fresh-mcp__.*')).toBe(true)
+      expect(matchMatcher('mcp__other__store', 'fresh-mcp__.*')).toBe(false)
+      expect(compiled).toBe(1)
+    } finally {
+      globalThis.RegExp = original
+    }
+  })
+
+  test('flooding the cache past its bound keeps matching correct', () => {
+    for (let i = 0; i < 300; i++) matchMatcher('x', `flood-${i}.*`)
+    expect(matchMatcher('flood-299!', 'flood-299.*')).toBe(true)
+    // evicted by the flood, the earliest matcher still matches once recompiled
+    expect(matchMatcher('flood-0!', 'flood-0.*')).toBe(true)
   })
 
   test('comma-separated OR list (general events)', () => {
