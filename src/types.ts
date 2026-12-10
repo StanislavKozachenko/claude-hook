@@ -643,27 +643,117 @@ export type AnyEvent =
 // Output
 export type PermissionDecision = 'allow' | 'deny' | 'ask' | 'defer'
 
-export interface HookSpecificOutput {
-  hookEventName: HookEventName
+// One shape per event, copied from the SDK's *HookSpecificOutput types. Claude Code reads only
+// these fields for a given event, so a field another event honors is a compile error here:
+// `displayContent` on PreToolUse, `permissionDecision` on MessageDisplay, `updatedInput` on Stop.
+// Events with an identical shape share one member; the rest carry no hookSpecificOutput at all
+// (PreCompact, WorktreeCreate and WorktreeRemove print plain text, the others only block or
+// continue through top-level fields).
+
+export interface PreToolUseHookSpecificOutput {
+  hookEventName: 'PreToolUse'
   permissionDecision?: PermissionDecision
   permissionDecisionReason?: string
   updatedInput?: Record<string, unknown>
   additionalContext?: string
-  sessionTitle?: string
-  updatedMCPToolOutput?: unknown
+}
+
+export interface PermissionDeniedHookSpecificOutput {
+  hookEventName: 'PermissionDenied'
   retry?: boolean
-  displayContent?: string
-  suppressOriginalPrompt?: boolean
-  watchPaths?: string[]
-  action?: 'accept' | 'decline' | 'cancel'
-  content?: Record<string, unknown>
-  decision?: PermissionRequestDecision
-  initialUserMessage?: string
-  reloadSkills?: boolean
-  worktreePath?: string
+}
+
+export interface PermissionRequestHookSpecificOutput {
+  hookEventName: 'PermissionRequest'
+  /** Required: the event has no other output */
+  decision: PermissionRequestDecision
+}
+
+export interface PostToolUseHookSpecificOutput {
+  hookEventName: 'PostToolUse'
+  additionalContext?: string
   classifierContext?: string
   updatedToolOutput?: unknown
+  updatedMCPToolOutput?: unknown
 }
+
+/** PostToolUseFailure, PostToolBatch, Stop, SubagentStop, Notification, Setup, PostModelSwitch and SubagentStart all take `additionalContext` only. */
+export interface AdditionalContextHookSpecificOutput {
+  hookEventName: 'PostToolUseFailure' | 'PostToolBatch' | 'Stop' | 'SubagentStop' | 'Notification' | 'Setup' | 'PostModelSwitch' | 'SubagentStart'
+  additionalContext?: string
+}
+
+export interface UserPromptSubmitHookSpecificOutput {
+  hookEventName: 'UserPromptSubmit'
+  additionalContext?: string
+  sessionTitle?: string
+  suppressOriginalPrompt?: boolean
+}
+
+export interface UserPromptExpansionHookSpecificOutput {
+  hookEventName: 'UserPromptExpansion'
+  additionalContext?: string
+  suppressOriginalPrompt?: boolean
+  /** @deprecated Ignored by Claude Code on this event, like the `setTitle()` that emits it: `UserPromptSubmit` honors it instead. */
+  sessionTitle?: string
+}
+
+/** `allow` adds nothing here; deny, ask and defer all keep the command from running. */
+export interface PreSkillShellCommandHookSpecificOutput {
+  hookEventName: 'PreSkillShellCommand'
+  permissionDecision?: PermissionDecision
+  permissionDecisionReason?: string
+  updatedInput?: Record<string, unknown>
+}
+
+export interface SessionStartHookSpecificOutput {
+  hookEventName: 'SessionStart'
+  additionalContext?: string
+  initialUserMessage?: string
+  sessionTitle?: string
+  watchPaths?: string[]
+  reloadSkills?: boolean
+}
+
+/** FileChanged and CwdChanged both take `watchPaths` only. */
+export interface WatchPathsHookSpecificOutput {
+  hookEventName: 'FileChanged' | 'CwdChanged'
+  watchPaths?: string[]
+}
+
+/** Elicitation and ElicitationResult take the same `action` and `content`. */
+export interface ElicitationHookSpecificOutput {
+  hookEventName: 'Elicitation' | 'ElicitationResult'
+  action?: 'accept' | 'decline' | 'cancel'
+  content?: Record<string, unknown>
+}
+
+export interface MessageDisplayHookSpecificOutput {
+  hookEventName: 'MessageDisplay'
+  displayContent?: string
+}
+
+/** Cache-miss switches take a decision, without `defer` — a switch has no later resume. */
+export interface PreModelSwitchHookSpecificOutput {
+  hookEventName: 'PreModelSwitch'
+  permissionDecision?: 'allow' | 'deny' | 'ask'
+  permissionDecisionReason?: string
+}
+
+export type HookSpecificOutput =
+  | PreToolUseHookSpecificOutput
+  | PermissionDeniedHookSpecificOutput
+  | PermissionRequestHookSpecificOutput
+  | PostToolUseHookSpecificOutput
+  | AdditionalContextHookSpecificOutput
+  | UserPromptSubmitHookSpecificOutput
+  | UserPromptExpansionHookSpecificOutput
+  | PreSkillShellCommandHookSpecificOutput
+  | SessionStartHookSpecificOutput
+  | WatchPathsHookSpecificOutput
+  | ElicitationHookSpecificOutput
+  | MessageDisplayHookSpecificOutput
+  | PreModelSwitchHookSpecificOutput
 
 export interface HookOutput {
   continue?: boolean
