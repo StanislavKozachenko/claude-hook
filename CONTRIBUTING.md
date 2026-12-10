@@ -28,4 +28,4 @@ No `Closes #N` in commit messages — only in the PR body.
 ## Release
 
 Releases are published by the maintainer via the manual **Release** workflow on GitHub Actions (Actions → Release → Run workflow → pick patch / minor / major).  
-To publish, the repo needs an `NPM_TOKEN` secret set under Settings → Secrets → Actions.
+Publishing to npm uses [trusted publishing (OIDC)](https://docs.npmjs.com/about-trusted-publishing), not a token: the workflow runs with `id-token: write` and publishes with `npm publish --provenance`, so there is no `NPM_TOKEN` secret to set up. The one-time prerequisite is maintainer-side: this repository must be configured as a trusted publisher on npmjs.com.
