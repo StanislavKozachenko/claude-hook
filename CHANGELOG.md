@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.6.0] - 2026-12-10
+
+### Added
+
+- add deny() to PreModelSwitch (#305)
+
+### Fixed
+
+- cap stdin at 10 MiB (#309)
+
+### Changed
+
+- anchor the FileChanged .env matcher example (#317)
+- describe OIDC trusted publishing in CONTRIBUTING (#315)
+- cache compiled matcher regexes (#307)
+
+---
+
+
 ## [1.5.1] - 2026-12-09
 
 ### Fixed
