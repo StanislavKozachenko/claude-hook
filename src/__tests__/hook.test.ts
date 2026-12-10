@@ -532,6 +532,36 @@ describe('dispatch()', () => {
     expect(await hook.dispatch(skillCommand('PowerShell', 'rm -rf build'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
   })
 
+  test('PreSkillShellCommand deny() blocks through JSON instead: exit 0 with the decision on stdout', async () => {
+    const skillCommand = (command: string) => ({
+      session_id: 's',
+      transcript_path: 't',
+      cwd: '.',
+      hook_event_name: 'PreSkillShellCommand' as const,
+      tool_name: 'Bash' as const,
+      tool_input: { command },
+      tool_use_id: 'tu1',
+      command_name: 'pr-summary',
+      command_source: 'projectSettings',
+      invoked_by: 'user' as const,
+    })
+    const hook = createHook()
+      .on('PreSkillShellCommand', 'Bash', (ctx) => {
+        if (ctx.command.startsWith('gh')) ctx.deny(`/${ctx.commandName} may not run gh`)
+      })
+      // a later, weaker decision on the same ctx must not loosen the deny above
+      .on('PreSkillShellCommand', 'Bash', (ctx) => {
+        if (ctx.command.startsWith('gh')) ctx.ask('confirm first?')
+      })
+
+    expect(await hook.dispatch(skillCommand('gh pr diff'))).toEqual({
+      exitCode: 0,
+      stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: '/pr-summary may not run gh' } }),
+      stderr: '',
+    })
+    expect(await hook.dispatch(skillCommand('git status'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
+  })
+
   test('Interrupt ignores the matcher, exposes source and produces no output', async () => {
     const seen: string[] = []
     const hook = createHook()

@@ -585,6 +585,55 @@ describe('PreSkillShellCommandContext', () => {
     expect(ctx._getBlockReason()).toBe('no network in skills')
     expect(ctx._getOutput()).toEqual({})
   })
+
+  test('deny(), ask() and defer() emit their permissionDecision with the reason, without blocking', () => {
+    const denied = new PreSkillShellCommandContext(event)
+    denied.deny('no network in skills')
+    expect(denied._getOutput().hookSpecificOutput).toEqual({
+      hookEventName: 'PreSkillShellCommand',
+      permissionDecision: 'deny',
+      permissionDecisionReason: 'no network in skills',
+    })
+    expect(denied._isBlocked()).toBe(false)
+
+    const asked = new PreSkillShellCommandContext(event)
+    asked.ask('needs a review')
+    // ask blocks the command here exactly like deny: nothing prompts the user
+    expect(asked._getOutput().hookSpecificOutput).toMatchObject({ permissionDecision: 'ask', permissionDecisionReason: 'needs a review' })
+
+    const deferred = new PreSkillShellCommandContext(event)
+    deferred.defer('not during a release')
+    expect(deferred._getOutput().hookSpecificOutput).toMatchObject({ permissionDecision: 'defer', permissionDecisionReason: 'not during a release' })
+  })
+
+  test('the reason is optional', () => {
+    const ctx = new PreSkillShellCommandContext(event)
+    ctx.deny()
+    expect(ctx._getOutput().hookSpecificOutput).toEqual({
+      hookEventName: 'PreSkillShellCommand',
+      permissionDecision: 'deny',
+      permissionDecisionReason: undefined,
+    })
+  })
+
+  test("a later ask() or defer() can't loosen an earlier deny()", () => {
+    const ctx = new PreSkillShellCommandContext(event)
+    ctx.deny('policy says no')
+    ctx.ask('maybe?')
+    ctx.defer('later?')
+    expect(ctx._getOutput().hookSpecificOutput).toEqual({
+      hookEventName: 'PreSkillShellCommand',
+      permissionDecision: 'deny',
+      permissionDecisionReason: 'policy says no',
+    })
+  })
+
+  test('a stronger decision still replaces a weaker one', () => {
+    const ctx = new PreSkillShellCommandContext(event)
+    ctx.ask('review')
+    ctx.defer('not now')
+    expect(ctx._getOutput().hookSpecificOutput).toMatchObject({ permissionDecision: 'defer', permissionDecisionReason: 'not now' })
+  })
 })
 
 describe('FileChangedContext', () => {

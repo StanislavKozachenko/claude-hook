@@ -191,7 +191,7 @@ Reads stdin, routes to matching handlers, writes output, exits. Call once at the
 
 Every handler that matches an event runs in registration order on one shared `ctx`, and their output merges into a single JSON object. `ctx.block()` stops the chain; output set before it is still printed, since Claude Code reads JSON on exit 2 too — so `suppressOriginalPrompt()`, `halt()` and `setSystemMessage()` work alongside a block, but no field (not even `allow()`) lets a blocked action through. The exception runs the other way: on `Stop`, `SubagentStop`, `TeammateIdle` and `TaskCompleted`, `halt()` wins over `block()` — Claude (or the teammate) stops instead of continuing. Setters like `setTitle()` keep the last call; `addContext()` appends, so each handler's text reaches Claude (joined with newlines).
 
-Conflicting decisions resolve the way Claude Code resolves them across separate hooks, so a later handler can't loosen an earlier one's verdict: `defer()` > `ask()` > `allow()` on `PreToolUse` (and `deny()` > `ask()` > `allow()` on `PreModelSwitch`), on `PermissionRequest` a `deny()` stands against a later `allow()`, and on `Elicitation` a `decline()` overrides `accept()`/`cancel()`.
+Conflicting decisions resolve the way Claude Code resolves them across separate hooks, so a later handler can't loosen an earlier one's verdict: `defer()` > `ask()` > `allow()` on `PreToolUse` (and `deny()` > `ask()` > `allow()` on `PreModelSwitch`), `deny()` > `defer()` > `ask()` on `PreSkillShellCommand`, on `PermissionRequest` a `deny()` stands against a later `allow()`, and on `Elicitation` a `decline()` overrides `accept()`/`cancel()`.
 
 Don't worry about `console.log()` in a handler: Claude Code reads stdout as JSON only when the JSON object is alone there, so `run()` holds back what handlers print. If the hook has output of its own (a decision, context, a plain-text path), the printed text goes to stderr instead, where it shows up in the debug log; otherwise it passes through unchanged, as plain-text stdout. Use `console.error()` for logging.
 
@@ -366,11 +366,11 @@ hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => {
   ctx.commandSource  // e.g. 'userSettings' | 'projectSettings' | 'policySettings' | 'plugin' | 'builtin', may be undefined
   ctx.invokedBy      // 'user' | 'claude' | 'other'
   const reason = policy(ctx.command)
-  if (reason) ctx.block(reason)  // exit 2: the command doesn't run, the skill loads without its output
+  if (reason) ctx.deny(reason)  // JSON decision: the command doesn't run, the skill loads without its output
 })
 ```
 
-> Block-only: Claude Code can't approve or rewrite an injected command from a hook, so there is no `allow()` or `modify()`.
+> Claude Code can't approve or rewrite an injected command from a hook, so there is no `allow()` or `modify()`. `block(reason)` (exit 2) and the JSON decisions `deny(reason?)` / `ask(reason?)` / `defer(reason?)` all keep the command from running, with `reason` in `permissionDecisionReason` — `ask` and `defer` block exactly like `deny` here: nothing prompts the user and nothing is resumed later, the skill simply loads without the command's output.
 > `halt()` fails the whole skill invocation — none of its injected commands runs. Register the event in settings.json
 > with `"matcher": "Bash|PowerShell"`, in a settings file or a plugin rather than the skill's own frontmatter.
 

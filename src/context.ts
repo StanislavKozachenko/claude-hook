@@ -401,8 +401,10 @@ export class UserPromptExpansionContext extends BaseContext {
 }
 
 /**
- * PreSkillShellCommand fires before a skill's injected shell command runs. The hook can only block:
- * Claude Code has no way to approve or rewrite the command from here, so there is no `allow()` or `modify()`.
+ * PreSkillShellCommand fires before a skill's injected shell command runs. The hook can keep the
+ * command from running — via `block()` or the JSON decisions `deny()`/`ask()`/`defer()` — but
+ * Claude Code has no way to approve or rewrite the command from here, so there is no `allow()`
+ * or `modify()`.
  */
 export class PreSkillShellCommandContext extends BaseContext {
   declare readonly event: PreSkillShellCommandEvent
@@ -423,6 +425,37 @@ export class PreSkillShellCommandContext extends BaseContext {
   block(reason: string): void {
     this._blocked = true
     this._blockReason = reason
+  }
+
+  /**
+   * JSON path: the command doesn't run, the skill still loads, and Claude reads
+   * `[not run: blocked by hook: <reason>]` in place of the command's output. Unlike `block()`
+   * (exit 2), the decision rides the JSON output, so other JSON fields survive next to it.
+   */
+  deny(reason?: string): void {
+    this.setPermissionDecision('deny', reason)
+  }
+
+  /** JSON path with the same effect as `deny()`: the command doesn't run. Claude Code blocks `ask` decisions here — nothing prompts the user, unlike on `PreToolUse`. */
+  ask(reason?: string): void {
+    this.setPermissionDecision('ask', reason)
+  }
+
+  /** JSON path with the same effect as `deny()`: the command doesn't run. Claude Code blocks `defer` decisions here — nothing is resumed later, unlike on `PreToolUse`. */
+  defer(reason?: string): void {
+    this.setPermissionDecision('defer', reason)
+  }
+
+  // deny > defer > ask, the same resolution Claude Code applies across hooks: a later, weaker
+  // decision from another handler on the same ctx can't loosen an earlier one's verdict
+  private setPermissionDecision(decision: 'deny' | 'ask' | 'defer', reason: string | undefined): void {
+    if (outranks(this._output.hookSpecificOutput?.permissionDecision, decision)) return
+    this._output.hookSpecificOutput = {
+      ...this._output.hookSpecificOutput,
+      hookEventName: 'PreSkillShellCommand',
+      permissionDecision: decision,
+      permissionDecisionReason: reason,
+    }
   }
 }
 
