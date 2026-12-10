@@ -766,7 +766,12 @@ export class PreModelSwitchContext extends BaseContext {
     this.setPermissionDecision('ask', reason)
   }
 
-  private setPermissionDecision(decision: 'allow' | 'ask', reason: string | undefined): void {
+  /** Deny the switch: it doesn't happen. `reason` is shown to the user; a later `allow()`/`ask()` can't undo it. */
+  deny(reason?: string): void {
+    this.setPermissionDecision('deny', reason)
+  }
+
+  private setPermissionDecision(decision: 'allow' | 'ask' | 'deny', reason: string | undefined): void {
     if (outranks(this._output.hookSpecificOutput?.permissionDecision, decision)) return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,

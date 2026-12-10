@@ -1468,6 +1468,24 @@ describe('PreModelSwitchContext', () => {
       permissionDecisionReason: 'cache is warm — switching re-caches the whole context',
     })
   })
+
+  test('deny sets permissionDecision deny with a reason', () => {
+    const ctx = new PreModelSwitchContext(event)
+    ctx.deny('opus budget is exhausted')
+    expect(ctx._getOutput().hookSpecificOutput).toEqual({
+      hookEventName: 'PreModelSwitch',
+      permissionDecision: 'deny',
+      permissionDecisionReason: 'opus budget is exhausted',
+    })
+  })
+
+  test('a later allow() or ask() does not loosen an earlier deny()', () => {
+    const ctx = new PreModelSwitchContext(event)
+    ctx.deny('opus budget is exhausted')
+    ctx.allow('cache miss is fine')
+    ctx.ask('confirm the cost')
+    expect(ctx._getOutput().hookSpecificOutput).toMatchObject({ permissionDecision: 'deny', permissionDecisionReason: 'opus budget is exhausted' })
+  })
 })
 
 describe('PostModelSwitchContext', () => {
