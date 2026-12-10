@@ -48,6 +48,26 @@ export function canonicalModelName(model: unknown): string | undefined {
   return /^claude-[a-z0-9-]+$/.test(name) ? name : undefined
 }
 
+// Regex matchers compile per call; a hook script runs the same few matchers for every event,
+// so keep the compiled forms. Bounded, so a pathological matcher set can't grow it without limit
+const MATCHER_REGEX_CACHE_MAX = 256
+const matcherRegexCache = new Map<string, RegExp | null>()
+
+// null = the matcher is not a valid regex; cached too, so it can't throw twice
+function matcherRegex(matcher: string): RegExp | null {
+  const cached = matcherRegexCache.get(matcher)
+  if (cached !== undefined) return cached
+  let regex: RegExp | null = null
+  try {
+    regex = new RegExp(matcher)
+  } catch {
+    // an invalid matcher matches nothing
+  }
+  if (matcherRegexCache.size >= MATCHER_REGEX_CACHE_MAX) matcherRegexCache.clear()
+  matcherRegexCache.set(matcher, regex)
+  return regex
+}
+
 export function matchMatcher(value: string, matcher: string, eventName?: string): boolean {
   if (!matcher || matcher === '*') return true
   const narrow = eventName !== undefined && NARROW_MATCHER_EVENTS.has(eventName)
@@ -59,11 +79,12 @@ export function matchMatcher(value: string, matcher: string, eventName?: string)
       .map((part) => part.trim())
       .some((part) => part === value)
   }
-  try {
-    return new RegExp(matcher).test(value)
-  } catch {
-    return false
-  }
+  const regex = matcherRegex(matcher)
+  if (regex === null) return false
+  // The regex is shared across calls: reset it so a g/y flag could never make .test() resume
+  // from a previous call's lastIndex instead of always matching from the start
+  regex.lastIndex = 0
+  return regex.test(value)
 }
 
 // Returns the value to match against for a given event. A matcher field that isn't a string
