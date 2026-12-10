@@ -116,7 +116,7 @@ createHook({ onFailure: 'block' })
 |---|---|---|---|
 | A handler throws or rejects, also from a timer or a promise nobody awaited | exit 1 — action goes ahead | blocked | exit 2 — blocked |
 | A handler awaits a promise that never settles | exit 1 — action goes ahead | blocked | exit 2 — blocked |
-| stdin is empty or isn't a hook event | exit 1 — action goes ahead | blocked | exit 2 — blocked |
+| stdin is empty, isn't a hook event, or exceeds the 10 MiB cap | exit 1 — action goes ahead | blocked | exit 2 — blocked |
 | The script is missing, doesn't compile, or an import fails | exit 1 — action goes ahead | blocked | not covered: your script never ran |
 | The hook times out, or `npx` can't start | action goes ahead | blocked | not covered |
 

@@ -111,6 +111,30 @@ describe('run() failures outside the handler chain', () => {
   })
 })
 
+describe('run() refuses an oversized stdin', () => {
+  // A broken or malicious upstream can pipe endless bytes; readStdin() stops at 10 MiB
+  const oversized = (onFailure: string) => spawnSync(process.execPath, [runJs, 'run', fixture('edge-hook.ts')], {
+    input: Buffer.alloc(10 * 1024 * 1024 + 1024, 0x78),
+    encoding: 'utf8',
+    env: { ...process.env, HOOK_ON_FAILURE: onFailure },
+  })
+  const message = 'claude-hook: failed to read stdin: stdin exceeds 10485760 bytes (10 MiB), expected a hook event JSON\n'
+
+  test('exits 1 with a one-line read error, not an OOM', () => {
+    const { status, stdout, stderr } = oversized('continue')
+    expect(status).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr).toBe(message)
+  })
+
+  test("the read error follows onFailure: 'block' exits 2", () => {
+    const { status, stdout, stderr } = oversized('block')
+    expect(status).toBe(2)
+    expect(stdout).toBe('')
+    expect(stderr).toBe(message)
+  })
+})
+
 describe('run() when a handler prints to stdout', () => {
   const moved = 'claude-hook: handler output on stdout moved to stderr to keep the hook output valid:\n'
 

@@ -175,13 +175,38 @@ async function exit(code: number, stdout = '', stderr = ''): Promise<never> {
   process.exit(code)
 }
 
+// Claude Code pipes one JSON event; a broken or malicious upstream can pipe endless bytes.
+// Refuse past this instead of buffering until the process dies: the largest real events are
+// a few hundred KB, so 10 MiB leaves orders of magnitude of headroom
+const STDIN_LIMIT_BYTES = 10 * 1024 * 1024
+
 function readStdin(): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
-    process.stdin
-      .on('data', (chunk: Buffer | string) => chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk))
-      .on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
-      .on('error', reject)
+    let total = 0
+    const stdin = process.stdin
+    const onData = (chunk: Buffer | string): void => {
+      const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
+      total += buffer.length
+      if (total > STDIN_LIMIT_BYTES) {
+        // Stop reading: the data is unusable anyway, the process fails right after. The error
+        // listener stays attached, so the destroy can't surface as an unhandled 'error' event
+        stdin.removeListener('data', onData).removeListener('end', onEnd)
+        stdin.destroy()
+        reject(new Error(`stdin exceeds ${STDIN_LIMIT_BYTES} bytes (10 MiB), expected a hook event JSON`))
+        return
+      }
+      chunks.push(buffer)
+    }
+    const onEnd = (): void => {
+      stdin.removeListener('data', onData).removeListener('end', onEnd).removeListener('error', onError)
+      resolve(Buffer.concat(chunks).toString('utf8'))
+    }
+    const onError = (err: Error): void => {
+      stdin.removeListener('data', onData).removeListener('end', onEnd).removeListener('error', onError)
+      reject(err)
+    }
+    stdin.on('data', onData).on('end', onEnd).on('error', onError)
   })
 }
 
