@@ -661,6 +661,8 @@ export class ElicitationContext extends BaseContext {
       ...this._output.hookSpecificOutput,
       hookEventName: 'Elicitation',
       action: 'cancel',
+      // An earlier accept() left its form values here: a cancel carries none
+      content: undefined,
     }
   }
 }
