@@ -348,6 +348,10 @@ export class UserPromptSubmitContext extends BaseContext {
   get source(): 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event' | undefined { return this.event.source }
   get sessionTitle(): string | undefined { return this.event.session_title }
 
+  /**
+   * Rejects the prompt; `reason` is shown to the user. Printed as `{"decision":"block","reason":...}`
+   * with exit 0, not exit 2 — `dispatch()` resolves with `exitCode: 0` and the decision in `stdout`.
+   */
   block(reason: string): void {
     this._blocked = true
     this._blockReason = reason

@@ -110,7 +110,7 @@ One script can handle multiple event types — register as many `hook.on()` call
 createHook({ onFailure: 'block' })
 ```
 
-`"onFailure": "block"` in settings.json (Claude Code v2.1.295+) makes Claude Code treat any failed run as a block; [`createHook({ onFailure: 'block' })`](#createhookoptions) makes claude-hook exit 2 by itself, which also works on older versions. What each one covers:
+`"onFailure": "block"` in settings.json (Claude Code v2.1.295+) makes Claude Code treat any failed run as a block; [`createHook({ onFailure: 'block' })`](#createhookoptions) makes claude-hook block by itself (exit 2, or the event's JSON decision), which also works on older versions. What each one covers:
 
 | What goes wrong | Default | `"onFailure": "block"` in settings.json | `createHook({ onFailure: 'block' })` |
 |---|---|---|---|
@@ -155,11 +155,12 @@ Returns a `HookHandler` instance.
 
 - **`options.onFailure`** — what happens when a handler fails (it throws, rejects, or never finishes) or stdin isn't a hook event:
   - `'continue'` (default) — exit 1, a non-blocking error: the action goes ahead
-  - `'block'` — exit 2: fail closed on events that can block, e.g. a `PreToolUse` policy check that crashes blocks the tool call. Two exceptions, the same ones Claude Code's own `"onFailure": "block"` makes:
+  - `'block'` — exit 2: fail closed on events that can block, e.g. a `PreToolUse` policy check that crashes blocks the tool call. Exceptions:
     - `PermissionRequest` — exit 2 isn't a decision there, so the failure prints a `deny` decision (exit 0) and the request is denied
+    - `UserPromptSubmit` — the prompt is rejected through `{"decision":"block","reason":...}` with exit 0, like `ctx.block()` on this event
     - `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` — still exit 1: exit 2 would send Claude back to work each time a broken handler ran
 
-Either way a one-line `claude-hook: ...` message goes to stderr (on a denied `PermissionRequest` it is also the deny message), and output set by earlier handlers is discarded. See [Fail closed](#fail-closed) for what this covers and what only settings.json can.
+Either way a one-line `claude-hook: ...` message goes to stderr (on a denied `PermissionRequest` it is also the deny message, on a blocked `UserPromptSubmit` the block reason), and output set by earlier handlers is discarded. See [Fail closed](#fail-closed) for what this covers and what only settings.json can.
 
 ```ts
 createHook({ onFailure: 'block' })
@@ -321,7 +322,7 @@ hook.on('UserPromptSubmit', '*', (ctx) => {
   ctx.prompt                    // user message text
   ctx.source                    // 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event' | undefined
   ctx.sessionTitle              // undefined unless already set
-  ctx.block('reason')
+  ctx.block('reason')           // rejects the prompt: {"decision":"block","reason":...} with exit 0; reason is shown to the user
   ctx.addContext('extra context injected before Claude sees the prompt')
   ctx.setTitle('Session title')
   ctx.suppressOriginalPrompt()  // when blocking, omit the original prompt from the block message
@@ -792,11 +793,13 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 
 | Code | Meaning |
 |---|---|
-| `0` | Continue normally |
+| `0` | Continue normally, or a decision carried by the JSON on stdout (a `UserPromptSubmit`/`Stop`/... block, a `PermissionRequest` deny) |
 | `1` | A handler failed or stdin wasn't a hook event (default `onFailure: 'continue'`), or `claude-hook run` didn't find the script — non-blocking error |
-| `2` | Block the action (stderr message shown in transcript); also a handler failure with `onFailure: 'block'` (see [`createHook`](#createhookoptions) for the two exceptions) |
+| `2` | Block the action (stderr message shown in transcript); also a handler failure with `onFailure: 'block'` (see [`createHook`](#createhookoptions) for the exceptions) |
 
-`ctx.block(reason)` sets exit code 2 automatically, except on `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle`: there it prints `{"decision":"block","reason":...}` with exit 0, the form Claude Code documents for these keep-working events. Exit 2 with blank stdout can be read as a non-blocking error there when stderr looks like a missing script (`No such file` / `can't open`), so the block would be lost. `halt()` output (`continue: false`, `stopReason`) is kept alongside the decision. A plugin's `UserPromptSubmit` hook is under the same rule, so a `UserPromptSubmit` block whose message contains `No such file` or `can't open` (from `ctx.block()`, or from a handler that fails on a missing file with `onFailure: 'block'`) also leaves as `{"decision":"block","reason":...}` with exit 0; every other `UserPromptSubmit` block keeps exit 2. See [Exit code output](https://code.claude.com/docs/en/hooks.md#exit-code-output).
+`ctx.block(reason)` sets exit code 2 automatically, except on `UserPromptSubmit`, `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle`: there it prints `{"decision":"block","reason":...}` with exit 0, the form Claude Code documents for them. Exit 2 with blank stdout can be read as a non-blocking error on these events when stderr looks like a missing script (`No such file` / `can't open`; on `UserPromptSubmit` this applies to a plugin's hook), so the block would be lost. Output set before the block (`suppressOriginalPrompt()`, `halt()`'s `continue: false` and `stopReason`, `setSystemMessage()`) is printed alongside the decision. Claude Code shows `reason` to the user the same way it shows the stderr of an exit-2 block. See [Exit code output](https://code.claude.com/docs/en/hooks.md#exit-code-output).
+
+> **Since 1.8.0** a `UserPromptSubmit` block exits 0 with the decision on stdout; up to 1.7.x it exited 2 with the reason on stderr. A test that asserts on `dispatch()` for a blocked prompt should expect `{ exitCode: 0, stdout: '{"decision":"block","reason":"..."}', stderr: '' }` instead of `exitCode: 2`.
 
 ## TypeScript
 
