@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.8.0] - 2026-12-14
+
+### Added
+
+- UserPromptSubmit blocks exit 0 with decision JSON instead of exit 2, also in dispatch() results (#335)
+
+### Fixed
+
+- drop accepted content when cancel() follows accept() (#331)
+
+### Changed
+
+- say an MCP server requests the input in the Elicitation rows (#333)
+
+---
+
+
 ## [1.7.1] - 2026-12-14
 
 ### Fixed
