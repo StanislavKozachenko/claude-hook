@@ -713,6 +713,41 @@ describe('ElicitationContext', () => {
     expect(JSON.parse(JSON.stringify(ctx._getOutput())).hookSpecificOutput).toEqual({ hookEventName: 'Elicitation', action: 'decline' })
   })
 
+  // What reaches Claude Code is the printed JSON: a key left over from an earlier call is sent
+  const printed = (ctx: ElicitationContext | ElicitationResultContext): unknown =>
+    JSON.parse(JSON.stringify(ctx._getOutput())).hookSpecificOutput
+
+  test('cancel() after accept(content) drops the accepted content', () => {
+    const ctx = new ElicitationContext(event)
+    ctx.accept({ answer: 42 })
+    ctx.cancel()
+    expect(printed(ctx)).toEqual({ hookEventName: 'Elicitation', action: 'cancel' })
+  })
+
+  test('the last of accept() and cancel() wins, with only its own content', () => {
+    const ctx = new ElicitationContext(event)
+    ctx.accept({ answer: 42 })
+    ctx.cancel()
+    ctx.accept({ other: 1 })
+    expect(printed(ctx)).toEqual({ hookEventName: 'Elicitation', action: 'accept', content: { other: 1 } })
+    ctx.accept()
+    expect(printed(ctx)).toEqual({ hookEventName: 'Elicitation', action: 'accept' })
+  })
+
+  test('decline() after accept(content) drops the accepted content', () => {
+    const ctx = new ElicitationContext(event)
+    ctx.accept({ answer: 42 })
+    ctx.decline()
+    expect(printed(ctx)).toEqual({ hookEventName: 'Elicitation', action: 'decline' })
+  })
+
+  test('ElicitationResult overrideAction() without content drops an earlier call\'s content', () => {
+    const ctx = new ElicitationResultContext({ ...baseEvent, hook_event_name: 'ElicitationResult', mcp_server_name: 'my-mcp-server', action: 'accept', content: { answer: 1 } })
+    ctx.overrideAction('accept', { answer: 42 })
+    ctx.overrideAction('cancel')
+    expect(printed(ctx)).toEqual({ hookEventName: 'ElicitationResult', action: 'cancel' })
+  })
+
   test('mcpServerName and message accessors', () => {
     const ctx = new ElicitationContext(event)
     expect(ctx.mcpServerName).toBe('my-mcp-server')
