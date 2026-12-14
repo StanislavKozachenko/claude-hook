@@ -259,7 +259,7 @@ function withHandlerOutput(res: HookResult, printed: string, failed: boolean): H
 
 /** What a hook run produces: the exit code and the text written to stdout and stderr. */
 export interface HookResult {
-  /** 0 = success, 1 = non-blocking error, 2 = block. */
+  /** 0 = success, or a block or deny carried by the JSON on stdout; 1 = non-blocking error; 2 = block. */
   exitCode: 0 | 1 | 2
   /** JSON output, plain text on events that read it (PreCompact, WorktreeCreate), or ''. */
   stdout: string
@@ -279,8 +279,9 @@ export interface HookOptions {
   /**
    * What happens when a handler throws or stdin isn't valid JSON.
    * `'continue'` (default): exit 1 — a non-blocking error, the action goes ahead.
-   * `'block'`: exit 2 — fail closed on events that can block (e.g. PreToolUse); a PermissionRequest
-   * is denied. Stop, SubagentStop, TaskCompleted and TeammateIdle still exit 1.
+   * `'block'`: exit 2 — fail closed on events that can block (e.g. PreToolUse). A PermissionRequest
+   * is denied and a UserPromptSubmit is blocked through JSON with exit 0. Stop, SubagentStop,
+   * TaskCompleted and TeammateIdle still exit 1.
    */
   onFailure?: 'continue' | 'block'
 }
@@ -289,16 +290,13 @@ export interface HookOptions {
 // crashes every time — Claude Code's own onFailure: "block" has no effect on them either
 const KEEP_WORKING_EVENTS = new Set(['Stop', 'SubagentStop', 'TaskCompleted', 'TeammateIdle'])
 
-// A plugin's UserPromptSubmit hook is under the same missing-script rule as the keep-working
-// events: exit 2 with blank stdout is a non-blocking error when stderr contains "No such file" or
-// "can't open" in any letter case, and the prompt goes through. Nothing in the event says whether
-// the hook belongs to a plugin, so a block with such a message leaves as JSON wherever it runs:
+// Events whose block leaves as {"decision":"block","reason":...} with exit 0, the path the docs
+// give for them. Exit 2 with blank stdout is read there as a non-blocking error when stderr looks
+// like a missing script ("No such file" / "can't open", any case), so the block would be lost.
+// For UserPromptSubmit the rule covers plugin hooks only, but nothing in the event says whether
+// the hook belongs to a plugin; Claude Code shows `reason` to the user as it shows exit-2 stderr:
 // https://code.claude.com/docs/en/hooks.md#exit-code-output
-const MISSING_SCRIPT_STDERR = /no such file|can't open/i
-
-function readsAsMissingScript(eventName: string | undefined, stdout: string, stderr: string): boolean {
-  return eventName === 'UserPromptSubmit' && stdout === '' && MISSING_SCRIPT_STDERR.test(stderr)
-}
+const JSON_BLOCK_EVENTS = new Set([...KEEP_WORKING_EVENTS, 'UserPromptSubmit'])
 
 export class HookHandler {
   private registrations: Registration[] = []
@@ -312,6 +310,7 @@ export class HookHandler {
 
   // Never prints accumulated output: with exit 1, valid JSON on stdout still applies
   // (an earlier handler's allow() would win), so failure leaves stdout empty or prints only a deny
+  // or a block
   private fail(message: string, eventName?: string): HookResult {
     this.failed = true
     const stderr = `claude-hook: ${message}\n`
@@ -323,7 +322,9 @@ export class HookHandler {
       const decision = { behavior: 'deny', message: `claude-hook: ${message}` }
       return result(0, JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }), stderr)
     }
-    if (readsAsMissingScript(eventName, '', stderr)) {
+    // The keep-working events returned above; what is left of the JSON-block events fails closed
+    // the way their block() does
+    if (eventName !== undefined && JSON_BLOCK_EVENTS.has(eventName)) {
       return result(0, JSON.stringify({ decision: 'block', reason: `claude-hook: ${message}` }), stderr)
     }
     return result(2, '', stderr)
@@ -436,15 +437,8 @@ export class HookHandler {
     const json = Object.keys(output).length > 0 ? JSON.stringify(output) : ''
 
     if (ctx._isBlocked()) {
-      // On the keep-working events, exit 2 with blank stdout is read as a non-blocking error when
-      // stderr looks like a missing script ("No such file" / "can't open", any case), so the block
-      // is lost. Their documented path is {"decision":"block","reason":...} with exit 0:
-      // https://code.claude.com/docs/en/hooks.md#exit-code-output
-      if (KEEP_WORKING_EVENTS.has(event.hook_event_name)) {
-        return result(0, JSON.stringify({ ...ctx._getOutput(), decision: 'block', reason: ctx._getBlockReason() }), '')
-      }
-      if (readsAsMissingScript(event.hook_event_name, json, ctx._getBlockReason())) {
-        return result(0, JSON.stringify({ decision: 'block', reason: ctx._getBlockReason() }), '')
+      if (JSON_BLOCK_EVENTS.has(event.hook_event_name)) {
+        return result(0, JSON.stringify({ ...output, decision: 'block', reason: ctx._getBlockReason() }), '')
       }
       // Claude Code still reads JSON stdout on exit 2 (suppressOriginalPrompt, continue: false,
       // systemMessage...), though no field can turn the block into an allow
