@@ -647,11 +647,11 @@ describe('dispatch()', () => {
     expect(await hook.dispatch(skillCommand('git status'))).toEqual({ exitCode: 0, stdout: '', stderr: '' })
   })
 
-  test('Interrupt ignores the matcher, exposes source and produces no output', async () => {
+  test('Interrupt matches on source, as Claude Code does, and produces no output', async () => {
     const seen: string[] = []
     const hook = createHook()
-      // the matcher is ignored: a 'user' matcher must still run on a 'session' interrupt
-      .on('Interrupt', 'user', (ctx) => { seen.push(ctx.source) })
+      .on('Interrupt', 'user', (ctx) => { seen.push(`user-only:${ctx.source}`) })
+      .on('Interrupt', 'session|system', (ctx) => { seen.push(`other:${ctx.source}`) })
       .on('Interrupt', '*', (ctx) => { seen.push(`${ctx.reason}:${ctx.via}`) })
 
     const interrupt = {
@@ -665,7 +665,11 @@ describe('dispatch()', () => {
     }
 
     expect(await hook.dispatch(interrupt)).toEqual({ exitCode: 0, stdout: '', stderr: '' })
-    expect(seen).toEqual(['session', 'stop:terminal'])
+    expect(seen).toEqual(['other:session', 'stop:terminal'])
+
+    seen.length = 0
+    expect(await hook.dispatch({ ...interrupt, source: 'user' })).toEqual({ exitCode: 0, stdout: '', stderr: '' })
+    expect(seen).toEqual(['user-only:user', 'stop:terminal'])
   })
 
   test('PostToolUse block() exits 2 with the reason for Claude and keeps the JSON output', async () => {
