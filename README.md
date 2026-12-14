@@ -778,8 +778,8 @@ For all other events, the handler receives a `GenericContext` with `ctx.block(re
 | `TeammateIdle` | Teammate agent went idle | yes | `TeammateIdleContext` |
 | `PreCompact` | Before context compaction | yes | `PreCompactContext` |
 | `PostCompact` | After context compaction | no | `PostCompactContext` |
-| `Elicitation` | Claude needs user input | yes | `ElicitationContext` |
-| `ElicitationResult` | Elicitation answer received | yes | `ElicitationResultContext` |
+| `Elicitation` | An MCP server requests user input | yes | `ElicitationContext` |
+| `ElicitationResult` | The user answered an MCP server's request, before the answer is sent back | yes | `ElicitationResultContext` |
 | `InstructionsLoaded` | CLAUDE.md / rules loaded | no | `InstructionsLoadedContext` |
 | `Notification` | System notification | no | `NotificationContext` |
 | `Setup` | Session init/maintenance setup phase | no | `SetupContext` |
