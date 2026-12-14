@@ -575,6 +575,61 @@ describe('dispatch()', () => {
     },
   )
 
+  // A plugin's UserPromptSubmit hook falls under the same missing-script rule: exit 2 with blank
+  // stdout and such a stderr lets the prompt through
+  describe('UserPromptSubmit blocks whose message reads like a missing script', () => {
+    const prompt = { session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'UserPromptSubmit' as const, prompt: 'deploy' }
+
+    test.each(["can't open the policy file", 'No such file: deploy-policy.json', 'policy: NO SUCH FILE or directory'])(
+      'block(%j) prints decision:"block" JSON with exit 0',
+      async (reason) => {
+        const hook = createHook().on('UserPromptSubmit', '*', (ctx) => ctx.block(reason))
+        expect(await hook.dispatch(prompt)).toEqual({ exitCode: 0, stdout: JSON.stringify({ decision: 'block', reason }), stderr: '' })
+      },
+    )
+
+    test('any other block() keeps exit 2', async () => {
+      const hook = createHook().on('UserPromptSubmit', '*', (ctx) => ctx.block('SQL DDL not allowed'))
+      expect(await hook.dispatch(prompt)).toEqual({ exitCode: 2, stdout: '', stderr: 'SQL DDL not allowed\n' })
+    })
+
+    test('exit 2 stays when stdout carries JSON: the rule applies to a blank stdout only', async () => {
+      const hook = createHook().on('UserPromptSubmit', '*', (ctx) => {
+        ctx.suppressOriginalPrompt()
+        ctx.block("can't open the policy file")
+      })
+      expect(await hook.dispatch(prompt)).toEqual({
+        exitCode: 2,
+        stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true } }),
+        stderr: "can't open the policy file\n",
+      })
+    })
+
+    test("onFailure: 'block' still blocks when the handler fails on a missing file", async () => {
+      const enoent = "ENOENT: no such file or directory, open '/repo/policy.json'"
+      const throwing = (options?: HookOptions) => createHook(options).on('UserPromptSubmit', '*', () => { throw new Error(enoent) })
+      const stderr = `claude-hook: UserPromptSubmit handler failed: ${enoent}\n`
+
+      expect(await throwing({ onFailure: 'block' }).dispatch(prompt)).toEqual({
+        exitCode: 0,
+        stdout: JSON.stringify({ decision: 'block', reason: `claude-hook: UserPromptSubmit handler failed: ${enoent}` }),
+        stderr,
+      })
+      // the default stays a non-blocking error
+      expect(await throwing().dispatch(prompt)).toEqual({ exitCode: 1, stdout: '', stderr })
+    })
+
+    test("onFailure: 'block' keeps exit 2 for any other failure", async () => {
+      const hook = createHook({ onFailure: 'block' }).on('UserPromptSubmit', '*', () => { throw new Error('boom') })
+      expect(await hook.dispatch(prompt)).toEqual({ exitCode: 2, stdout: '', stderr: 'claude-hook: UserPromptSubmit handler failed: boom\n' })
+    })
+
+    test('other events keep exit 2 with the same message', async () => {
+      const hook = createHook().on('PreToolUse', '*', (ctx) => ctx.block("can't open the policy file"))
+      expect(await hook.dispatch(event)).toEqual({ exitCode: 2, stdout: '', stderr: "can't open the policy file\n" })
+    })
+  })
+
   test('halt() output survives a block() on Stop: continue: false and stopReason are kept', async () => {
     const hook = createHook().on('Stop', '*', (ctx) => {
       ctx.halt('bye')

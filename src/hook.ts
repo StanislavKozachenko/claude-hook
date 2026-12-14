@@ -289,6 +289,17 @@ export interface HookOptions {
 // crashes every time — Claude Code's own onFailure: "block" has no effect on them either
 const KEEP_WORKING_EVENTS = new Set(['Stop', 'SubagentStop', 'TaskCompleted', 'TeammateIdle'])
 
+// A plugin's UserPromptSubmit hook is under the same missing-script rule as the keep-working
+// events: exit 2 with blank stdout is a non-blocking error when stderr contains "No such file" or
+// "can't open" in any letter case, and the prompt goes through. Nothing in the event says whether
+// the hook belongs to a plugin, so a block with such a message leaves as JSON wherever it runs:
+// https://code.claude.com/docs/en/hooks.md#exit-code-output
+const MISSING_SCRIPT_STDERR = /no such file|can't open/i
+
+function readsAsMissingScript(eventName: string | undefined, stdout: string, stderr: string): boolean {
+  return eventName === 'UserPromptSubmit' && stdout === '' && MISSING_SCRIPT_STDERR.test(stderr)
+}
+
 export class HookHandler {
   private registrations: Registration[] = []
   private readonly onFailure: 'continue' | 'block'
@@ -311,6 +322,9 @@ export class HookHandler {
     if (eventName === 'PermissionRequest') {
       const decision = { behavior: 'deny', message: `claude-hook: ${message}` }
       return result(0, JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }), stderr)
+    }
+    if (readsAsMissingScript(eventName, '', stderr)) {
+      return result(0, JSON.stringify({ decision: 'block', reason: `claude-hook: ${message}` }), stderr)
     }
     return result(2, '', stderr)
   }
@@ -428,6 +442,9 @@ export class HookHandler {
       // https://code.claude.com/docs/en/hooks.md#exit-code-output
       if (KEEP_WORKING_EVENTS.has(event.hook_event_name)) {
         return result(0, JSON.stringify({ ...ctx._getOutput(), decision: 'block', reason: ctx._getBlockReason() }), '')
+      }
+      if (readsAsMissingScript(event.hook_event_name, json, ctx._getBlockReason())) {
+        return result(0, JSON.stringify({ decision: 'block', reason: ctx._getBlockReason() }), '')
       }
       // Claude Code still reads JSON stdout on exit 2 (suppressOriginalPrompt, continue: false,
       // systemMessage...), though no field can turn the block into an allow
