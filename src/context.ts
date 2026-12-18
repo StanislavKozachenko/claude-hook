@@ -492,6 +492,12 @@ export class StopContext extends BaseContext {
   constructor(event: StopEvent | SubagentStopEvent) { super(event) }
 
   get lastAssistantMessage(): string | undefined { return this.event.last_assistant_message }
+  /**
+   * `true` when Claude (or the subagent) is already continuing because a stop hook blocked. Check it
+   * before `block()`, so a condition that never resolves doesn't keep the turn going until Claude
+   * Code's cap on consecutive continuations ends it.
+   */
+  get stopHookActive(): boolean { return this.event.stop_hook_active }
   get agentId(): string | undefined { return (this.event as unknown as { agent_id?: string }).agent_id }
   get agentType(): string | undefined { return (this.event as unknown as { agent_type?: string }).agent_type }
   get agentTranscriptPath(): string | undefined {

@@ -44,6 +44,8 @@ hook.on('PreSkillShellCommand', '*', (ctx) => { const source: string = ctx.comma
 hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.allow() })
 // @ts-expect-error — nor can it rewrite the command
 hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.modify({ command: 'true' }) })
+hook.on('Stop', '*', (ctx) => { const active: boolean = ctx.stopHookActive; if (!active) ctx.block('not done yet') })
+hook.on('SubagentStop', '*', (ctx) => { const active: boolean = ctx.stopHookActive; void active })
 hook.on('WorktreeRemove', '*', (ctx) => { ctx.block('keep it') })
 hook.on('PostToolUse', 'Edit', (ctx) => { ctx.block(`lint failed in ${ctx.input.file_path}`) })
 hook.on('PreCompact', '*', (ctx) => { ctx.addInstructions('keep TODOs') })
