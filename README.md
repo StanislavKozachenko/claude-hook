@@ -200,6 +200,8 @@ Conflicting decisions resolve the way Claude Code resolves them across separate 
 
 Don't worry about `console.log()` in a handler: Claude Code reads stdout as JSON only when the JSON object is alone there, so `run()` holds back what handlers print. If the hook has output of its own (a decision, context, a plain-text path), the printed text goes to stderr instead, where it shows up in the debug log; otherwise it passes through unchanged, as plain-text stdout. Use `console.error()` for logging.
 
+One case to watch: when the hook has no output of its own, text that starts with `{` and ends with `}` passes through too, and Claude Code doesn't read that as plain text. `console.log(ctx.event)` (Node prints `{ session_id: 's', ... }`) or `console.log(JSON.stringify(obj))` in a handler that sets nothing leaves exactly that on stdout with exit 0. Per the [hooks docs](https://code.claude.com/docs/en/hooks#exit-code-0), stdout that "starts with `{` and ends with `}` but isn't valid JSON" is "a parse failure", and a hook that exits 0 with JSON that can't be parsed or fails schema validation is a non-blocking error — the action goes ahead under a `hook failed` notice, or is blocked when the hook entry sets `"onFailure": "block"`; valid JSON is taken as the hook's own JSON output. So a debug print of an object can turn a working hook into a failing one. Log objects with `console.error()`.
+
 ### `hook.dispatch(event)`
 
 Runs the matching handlers for one event and resolves to what `run()` would exit with and print — `{ exitCode, stdout, stderr }` — without reading stdin, writing output or exiting. Use it to unit-test a hook: export the hook from one module and call `run()` from the script Claude Code starts.
