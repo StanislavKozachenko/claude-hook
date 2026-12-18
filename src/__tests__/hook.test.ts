@@ -862,3 +862,106 @@ describe('a block() recorded before the handler fails', () => {
     })
   })
 })
+
+describe('a denial recorded before the handler fails', () => {
+  const base = { session_id: 's', transcript_path: 't', cwd: '.' }
+  const boom = () => { throw new Error('audit log unavailable') }
+  const failure = (name: string) => `claude-hook: ${name} handler failed: audit log unavailable\n`
+  const request = { ...base, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm -rf /' } } as AnyEvent
+  const skill = { ...base, hook_event_name: 'PreSkillShellCommand', tool_name: 'Bash', tool_input: { command: 'rm -rf /' }, tool_use_id: 'c1', command_name: 'deploy', invoked_by: 'user' } as AnyEvent
+  const modelSwitch = { ...base, hook_event_name: 'PreModelSwitch', from_model: 'claude-sonnet-5', to_model: 'claude-opus-5', requested_model: 'opus', source: 'command', context_tokens: 1, prompt_cache_warm: true, cache_ttl: '5m', estimated_cache_write_usd: 0.1, pricing: 'catalog' } as AnyEvent
+  const elicitation = { ...base, hook_event_name: 'Elicitation', mcp_server_name: 'srv', message: 'who?' } as AnyEvent
+  const elicitationResult = { ...base, hook_event_name: 'ElicitationResult', mcp_server_name: 'srv', action: 'accept', content: { token: 'secret' } } as AnyEvent
+
+  for (const onFailure of ['continue', 'block'] as const) {
+    test(`PermissionRequest deny() stands with onFailure: '${onFailure}'`, async () => {
+      const hook = createHook({ onFailure }).on('PermissionRequest', 'Bash', (ctx) => { ctx.deny('destructive command', { interrupt: true }); boom() })
+      const res = await hook.dispatch(request)
+      expect(res.exitCode).toBe(0)
+      expect(JSON.parse(res.stdout)).toEqual({
+        hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'destructive command', interrupt: true } },
+      })
+      expect(res.stderr).toBe(failure('PermissionRequest'))
+    })
+
+    test(`PreSkillShellCommand deny() stands with onFailure: '${onFailure}'`, async () => {
+      const hook = createHook({ onFailure }).on('PreSkillShellCommand', 'Bash', (ctx) => { ctx.deny('destructive command'); boom() })
+      const res = await hook.dispatch(skill)
+      expect(res.exitCode).toBe(0)
+      expect(JSON.parse(res.stdout)).toEqual({
+        hookSpecificOutput: { hookEventName: 'PreSkillShellCommand', permissionDecision: 'deny', permissionDecisionReason: 'destructive command' },
+      })
+      expect(res.stderr).toBe(failure('PreSkillShellCommand'))
+    })
+
+    test(`PreModelSwitch deny() stands with onFailure: '${onFailure}'`, async () => {
+      const hook = createHook({ onFailure }).on('PreModelSwitch', '*', (ctx) => { ctx.deny('Opus is off for this project'); boom() })
+      const res = await hook.dispatch(modelSwitch)
+      expect(res.exitCode).toBe(0)
+      expect(JSON.parse(res.stdout)).toEqual({
+        hookSpecificOutput: { hookEventName: 'PreModelSwitch', permissionDecision: 'deny', permissionDecisionReason: 'Opus is off for this project' },
+      })
+      expect(res.stderr).toBe(failure('PreModelSwitch'))
+    })
+
+    test(`Elicitation decline() and ElicitationResult overrideAction('decline') stand with onFailure: '${onFailure}'`, async () => {
+      const declined = createHook({ onFailure }).on('Elicitation', '*', (ctx) => { ctx.decline(); boom() })
+      const res = await declined.dispatch(elicitation)
+      expect(res.exitCode).toBe(0)
+      expect(JSON.parse(res.stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'Elicitation', action: 'decline' } })
+      expect(res.stderr).toBe(failure('Elicitation'))
+
+      const withheld = createHook({ onFailure }).on('ElicitationResult', '*', (ctx) => { ctx.overrideAction('decline'); boom() })
+      const result = await withheld.dispatch(elicitationResult)
+      expect(result.exitCode).toBe(0)
+      expect(JSON.parse(result.stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'ElicitationResult', action: 'decline' } })
+      expect(result.stderr).toBe(failure('ElicitationResult'))
+    })
+  }
+
+  test("an earlier handler's deny() stands when a later handler fails, with the other output set before it", async () => {
+    const hook = createHook()
+      .on('PermissionRequest', '*', (ctx) => { ctx.setSystemMessage('checked by policy'); ctx.deny('destructive command') })
+      .on('PermissionRequest', 'Bash', (ctx) => { ctx.allow(); boom() })
+    const res = await hook.dispatch(request)
+    expect(res.exitCode).toBe(0)
+    expect(JSON.parse(res.stdout)).toEqual({
+      systemMessage: 'checked by policy',
+      hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'destructive command' } },
+    })
+  })
+
+  test('allow(), ask(), defer(), accept() and cancel() before a failure are still discarded', async () => {
+    const tool = { ...base, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 'tu1' } as AnyEvent
+    const cases: [AnyEvent, ReturnType<typeof createHook>][] = [
+      [request, createHook().on('PermissionRequest', '*', (ctx) => { ctx.allow(); boom() })],
+      [tool, createHook().on('PreToolUse', '*', (ctx) => { ctx.ask('sure?'); boom() })],
+      [tool, createHook().on('PreToolUse', '*', (ctx) => { ctx.defer(); boom() })],
+      [skill, createHook().on('PreSkillShellCommand', '*', (ctx) => { ctx.ask('sure?'); boom() })],
+      [modelSwitch, createHook().on('PreModelSwitch', '*', (ctx) => { ctx.allow(); boom() })],
+      [elicitation, createHook().on('Elicitation', '*', (ctx) => { ctx.accept({ a: 1 }); boom() })],
+      [elicitation, createHook().on('Elicitation', '*', (ctx) => { ctx.cancel(); boom() })],
+      [elicitationResult, createHook().on('ElicitationResult', '*', (ctx) => { ctx.overrideAction('cancel'); boom() })],
+    ]
+    for (const [event, hook] of cases) {
+      expect(await hook.dispatch(event)).toEqual({ exitCode: 1, stdout: '', stderr: failure(event.hook_event_name) })
+    }
+  })
+
+  test('run(): a PermissionRequest deny() stands when the handler throws, throws from a timer, or never finishes', () => {
+    const stdin = JSON.stringify(request)
+    const denied = JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', message: 'destructive command' } } })
+    for (const onFailure of ['continue', 'block']) {
+      const env = { HOOK_ON_FAILURE: onFailure }
+      expect(runHook('edge-hook.ts', stdin, { ...env, HOOK_MODE: 'denies-then-throws' })).toEqual({
+        code: 0, stdout: denied, stderr: 'claude-hook: PermissionRequest handler failed: audit log unavailable\n',
+      })
+      expect(runHook('edge-hook.ts', stdin, { ...env, HOOK_MODE: 'denies-then-late-throw' })).toEqual({
+        code: 0, stdout: denied, stderr: 'claude-hook: PermissionRequest handler failed: late boom\n',
+      })
+      expect(runHook('edge-hook.ts', stdin, { ...env, HOOK_MODE: 'denies-then-never-settles' })).toEqual({
+        code: 0, stdout: denied, stderr: 'claude-hook: PermissionRequest handler never finished: a promise it awaits never settles\n',
+      })
+    }
+  })
+})
