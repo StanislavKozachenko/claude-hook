@@ -282,6 +282,7 @@ export interface HookOptions {
    * `'block'`: exit 2 — fail closed on events that can block (e.g. PreToolUse). A PermissionRequest
    * is denied and a UserPromptSubmit is blocked through JSON with exit 0. Stop, SubagentStop,
    * TaskCompleted and TeammateIdle still exit 1.
+   * Under either value, a `ctx.block()` made before the failure stands (except on those four events).
    */
   onFailure?: 'continue' | 'block'
 }
@@ -303,11 +304,14 @@ export class HookHandler {
   private readonly onFailure: 'continue' | 'block'
   // Whether the last dispatch() ended in fail(): run() then keeps handler output off stdout
   private failed = false
+  // The context of the event being dispatched, so a failure can see a block() made before it
+  private current: BaseContext | undefined
 
   constructor(options: HookOptions = {}) {
     this.onFailure = options.onFailure ?? 'continue'
   }
 
+  // A failure with no block() recorded (handlerFailed() covers the other case).
   // Never prints accumulated output: with exit 1, valid JSON on stdout still applies
   // (an earlier handler's allow() would win), so failure leaves stdout empty or prints only a deny
   // or a block
@@ -328,6 +332,31 @@ export class HookHandler {
       return result(0, JSON.stringify({ decision: 'block', reason: `claude-hook: ${message}` }), stderr)
     }
     return result(2, '', stderr)
+  }
+
+  // What a block() prints and exits with. `note` is the failure message when the handler failed
+  // after blocking; it follows the reason on stderr
+  private blocked(ctx: BaseContext, eventName: string, note = ''): HookResult {
+    const output = ctx._getOutput()
+    if (JSON_BLOCK_EVENTS.has(eventName)) {
+      return result(0, JSON.stringify({ ...output, decision: 'block', reason: ctx._getBlockReason() }), note)
+    }
+    // Claude Code still reads JSON stdout on exit 2 (suppressOriginalPrompt, continue: false,
+    // systemMessage...), though no field can turn the block into an allow
+    const json = Object.keys(output).length > 0 ? JSON.stringify(output) : ''
+    return result(2, json, `${ctx._getBlockReason()}\n${note}`)
+  }
+
+  // A handler failed. A block() it (or an earlier handler) had already recorded stands: the
+  // decision was made, and dropping it would let the action through. Not on the keep-working
+  // events, where a handler that blocks and crashes every time would keep Claude going
+  private handlerFailed(message: string, eventName: string): HookResult {
+    const ctx = this.current
+    if (ctx !== undefined && ctx._isBlocked() && !KEEP_WORKING_EVENTS.has(eventName)) {
+      this.failed = true
+      return this.blocked(ctx, eventName, `claude-hook: ${message}\n`)
+    }
+    return this.fail(message, eventName)
   }
 
   // A matcher naming exactly one tool (a key of ToolInputMap) types ctx.input for that tool
@@ -395,6 +424,7 @@ export class HookHandler {
   // handing the raw text to dispatch() and paying for a second JSON.parse
   private async dispatchEvent(parsedEvent: unknown): Promise<HookResult> {
     this.failed = false
+    this.current = undefined
     const event = parsedEvent as AnyEvent
     if (typeof event !== 'object' || event === null || typeof event.hook_event_name !== 'string') {
       return this.fail('stdin JSON is not a hook event (no hook_event_name)')
@@ -423,12 +453,13 @@ export class HookHandler {
     if (matching.length === 0) return result(0)
 
     const ctx = createContext(event)
+    this.current = ctx
 
     for (const reg of matching) {
       try {
         await reg.handler(ctx)
       } catch (err) {
-        return this.fail(`${event.hook_event_name} handler failed: ${errorMessage(err)}`, event.hook_event_name)
+        return this.handlerFailed(`${event.hook_event_name} handler failed: ${errorMessage(err)}`, event.hook_event_name)
       }
       if (ctx._isBlocked()) break
     }
@@ -436,14 +467,7 @@ export class HookHandler {
     const output = ctx._getOutput()
     const json = Object.keys(output).length > 0 ? JSON.stringify(output) : ''
 
-    if (ctx._isBlocked()) {
-      if (JSON_BLOCK_EVENTS.has(event.hook_event_name)) {
-        return result(0, JSON.stringify({ ...output, decision: 'block', reason: ctx._getBlockReason() }), '')
-      }
-      // Claude Code still reads JSON stdout on exit 2 (suppressOriginalPrompt, continue: false,
-      // systemMessage...), though no field can turn the block into an allow
-      return result(2, json, ctx._getBlockReason() + '\n')
-    }
+    if (ctx._isBlocked()) return this.blocked(ctx, event.hook_event_name)
 
     const plain = ctx._getPlainOutput()
     if (plain !== undefined) return result(0, plain)
@@ -479,7 +503,7 @@ export class HookHandler {
     // Failures dispatch() can't see, which would otherwise end the process with exit 0 and no output,
     // or with a stack trace and exit 1 whatever onFailure says
     const abort = (message: string): void => {
-      if (!finished) void finish(this.fail(message, eventName), true)
+      if (!finished) void finish(eventName === undefined ? this.fail(message) : this.handlerFailed(message, eventName), true)
     }
     const label = eventName ?? 'hook'
     process.on('uncaughtException', (err) => abort(`${label} handler failed: ${errorMessage(err)}`))

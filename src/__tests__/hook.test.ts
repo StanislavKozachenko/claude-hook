@@ -779,3 +779,86 @@ describe('ElicitationResult decisions across handlers', () => {
     expect(JSON.parse(stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'ElicitationResult', action: 'decline' } })
   })
 })
+
+describe('a block() recorded before the handler fails', () => {
+  const base = { session_id: 's', transcript_path: 't', cwd: '.' }
+  const bash = { ...base, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'rm -rf /' }, tool_use_id: 'tu1' } as AnyEvent
+  const boom = () => { throw new Error('audit log unavailable') }
+
+  for (const onFailure of ['continue', 'block'] as const) {
+    test(`stands on PreToolUse with onFailure: '${onFailure}'`, async () => {
+      const hook = createHook({ onFailure }).on('PreToolUse', 'Bash', (ctx) => { ctx.block('destructive command'); boom() })
+      expect(await hook.dispatch(bash)).toEqual({
+        exitCode: 2,
+        stdout: '',
+        stderr: 'destructive command\nclaude-hook: PreToolUse handler failed: audit log unavailable\n',
+      })
+    })
+
+    test(`stands on UserPromptSubmit as decision JSON with onFailure: '${onFailure}'`, async () => {
+      const hook = createHook({ onFailure }).on('UserPromptSubmit', '*', (ctx) => { ctx.suppressOriginalPrompt(); ctx.block('contains a secret'); boom() })
+      const res = await hook.dispatch({ ...base, hook_event_name: 'UserPromptSubmit', prompt: 'token=abc' } as AnyEvent)
+      expect(res.exitCode).toBe(0)
+      expect(JSON.parse(res.stdout)).toEqual({
+        hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true },
+        decision: 'block',
+        reason: 'contains a secret',
+      })
+      expect(res.stderr).toBe('claude-hook: UserPromptSubmit handler failed: audit log unavailable\n')
+    })
+
+    test(`is dropped on the keep-working events with onFailure: '${onFailure}', so a crashing handler can't keep Claude going`, async () => {
+      const events: AnyEvent[] = [
+        { ...base, hook_event_name: 'Stop', stop_hook_active: false } as AnyEvent,
+        { ...base, hook_event_name: 'SubagentStop', stop_hook_active: false, agent_id: 'a', agent_type: 'Explore', agent_transcript_path: 'at' } as AnyEvent,
+        { ...base, hook_event_name: 'TaskCompleted', task_id: '1', task_subject: 'x' } as AnyEvent,
+        { ...base, hook_event_name: 'TeammateIdle', teammate_name: 'r', team_name: 't' } as AnyEvent,
+      ]
+      for (const event of events) {
+        const name = event.hook_event_name
+        const hook = createHook({ onFailure }).on('*', '*', (ctx) => { (ctx as unknown as { block(reason: string): void }).block('not done'); boom() })
+        expect(await hook.dispatch(event)).toEqual({ exitCode: 1, stdout: '', stderr: `claude-hook: ${name} handler failed: audit log unavailable\n` })
+      }
+    })
+  }
+
+  test('keeps the output set before it, like a block that did not fail', async () => {
+    const hook = createHook()
+      .on('PreToolUse', 'Bash', (ctx) => ctx.setSystemMessage('checked by policy'))
+      .on('PreToolUse', 'Bash', (ctx) => { ctx.block('destructive command'); boom() })
+    const res = await hook.dispatch(bash)
+    expect(res.exitCode).toBe(2)
+    expect(JSON.parse(res.stdout)).toEqual({ systemMessage: 'checked by policy' })
+  })
+
+  test('on Elicitation a block() stands (exit 2 declines), while accept() or cancel() before the throw is still discarded', async () => {
+    const elicitation = { ...base, hook_event_name: 'Elicitation', mcp_server_name: 'srv', message: 'who?' } as AnyEvent
+    const blocked = createHook().on('Elicitation', '*', (ctx) => { ctx.block('no prompts here'); boom() })
+    expect(await blocked.dispatch(elicitation)).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'no prompts here\nclaude-hook: Elicitation handler failed: audit log unavailable\n',
+    })
+    for (const decide of [(ctx: { accept(c: Record<string, unknown>): void }) => ctx.accept({ a: 1 }), (ctx: { cancel(): void }) => ctx.cancel()]) {
+      const hook = createHook().on('Elicitation', '*', (ctx) => { decide(ctx); boom() })
+      expect(await hook.dispatch(elicitation)).toEqual({ exitCode: 1, stdout: '', stderr: 'claude-hook: Elicitation handler failed: audit log unavailable\n' })
+    }
+  })
+
+  test('a failure without a block() is unchanged', async () => {
+    const hook = createHook().on('PreToolUse', 'Bash', (ctx) => { ctx.allow(); boom() })
+    expect(await hook.dispatch(bash)).toEqual({ exitCode: 1, stdout: '', stderr: 'claude-hook: PreToolUse handler failed: audit log unavailable\n' })
+  })
+
+  test('run(): stands when the handler throws, throws from a timer, or never finishes', () => {
+    expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'blocks-then-throws' })).toEqual({
+      code: 2, stdout: '', stderr: 'destructive command\nclaude-hook: PreToolUse handler failed: audit log unavailable\n',
+    })
+    expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'blocks-then-late-throw' })).toEqual({
+      code: 2, stdout: '', stderr: 'destructive command\nclaude-hook: PreToolUse handler failed: late boom\n',
+    })
+    expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'blocks-then-never-settles' })).toEqual({
+      code: 2, stdout: '', stderr: 'destructive command\nclaude-hook: PreToolUse handler never finished: a promise it awaits never settles\n',
+    })
+  })
+})
