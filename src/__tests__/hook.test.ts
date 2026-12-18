@@ -8,8 +8,8 @@ import * as path from 'path'
 const runJs = path.join(__dirname, '..', '..', 'bin', 'run.js')
 const fixture = (name: string) => path.join(__dirname, 'fixtures', name)
 
-function runHook(file: string, stdin: string, env: Record<string, string> = {}) {
-  const result = spawnSync(process.execPath, [runJs, 'run', fixture(file)], {
+function runHook(file: string, stdin: string, env: Record<string, string> = {}, args: string[] = []) {
+  const result = spawnSync(process.execPath, [runJs, 'run', fixture(file), ...args], {
     input: stdin,
     encoding: 'utf8',
     env: { ...process.env, ...env },
@@ -274,6 +274,12 @@ describe('claude-hook run', () => {
 
   test('runs a CommonJS script as the main module', () => {
     expect(runHook('cjs-hook.ts', bashEvent)).toEqual({ code: 0, stdout: context('argv1=true'), stderr: '' })
+  })
+
+  test('arguments after the script path reach the script', () => {
+    const args = ['--strict', 'two words', '--level=3']
+    expect(runHook('args-hook.ts', bashEvent, {}, args)).toEqual({ code: 0, stdout: context(`args=${JSON.stringify(args)}`), stderr: '' })
+    expect(runHook('args-hook.ts', bashEvent)).toEqual({ code: 0, stdout: context('args=[]'), stderr: '' })
   })
 
   test('a missing hook script is reported in one line, as a non-blocking error', () => {

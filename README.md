@@ -147,7 +147,7 @@ Claude Code starts the hook process on every matching event and waits for it, so
 }
 ```
 
-`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is)); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
+`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is)); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. Arguments after the script path are passed on to the script, so one script can serve several settings.json entries: `claude-hook run .claude/hooks/index.ts --strict` leaves `--strict` in `process.argv.slice(2)`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
 
 ## API
 
@@ -324,6 +324,7 @@ hook.on('UserPromptSubmit', '*', (ctx) => {
   ctx.prompt                    // user message text
   ctx.source                    // 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event' | undefined
   ctx.sessionTitle              // undefined unless already set
+  ctx.attachments               // [{ type: 'image' | 'document', media_type?, file_path? }] sent with the prompt (Claude Code v2.1.348+), else undefined
   ctx.block('reason')           // rejects the prompt: {"decision":"block","reason":...} with exit 0; reason is shown to the user
   ctx.addContext('extra context injected before Claude sees the prompt')
   ctx.setTitle('Session title')
@@ -382,9 +383,10 @@ hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => {
 ```ts
 hook.on('Stop', '*', (ctx) => {
   ctx.lastAssistantMessage  // last message Claude produced
+  ctx.stopHookActive        // true when Claude is already continuing because a stop hook blocked
   ctx.backgroundTasks       // in-flight background work, e.g. [{ id, type, status, description, ... }]
   ctx.sessionCrons          // scheduled wakeups (CronCreate/ScheduleWakeup/loop) that will wake this session
-  ctx.block('not done yet') // JSON decision: "block" with exit 0 — prevents Claude from stopping
+  if (!ctx.stopHookActive) ctx.block('not done yet') // JSON decision: "block" with exit 0 — prevents Claude from stopping
   ctx.addContext('non-error feedback')  // conversation continues so the model can act on it
 })
 
@@ -392,12 +394,17 @@ hook.on('SubagentStop', '*', (ctx) => {
   ctx.agentId              // subagent identifier
   ctx.agentType            // e.g. 'Explore'
   ctx.agentTranscriptPath  // path to the subagent's transcript
+  ctx.stopHookActive       // true when the subagent is already continuing because a stop hook blocked
   ctx.backgroundTasks       // in-flight background work of the parent session
   ctx.sessionCrons          // scheduled wakeups that will wake the parent session
   ctx.addContext('non-error feedback')  // delivered to the subagent, which continues
 })
 ```
 
+> A handler that blocks on every call keeps the turn going: check `ctx.stopHookActive` (or a condition that
+> can become true) before `ctx.block()`. Claude Code ends the turn anyway after eight continuations in a
+> row; the count resets when Claude calls a tool, and `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the cap.
+>
 > On `SubagentStop`, `backgroundTasks`/`sessionCrons` are scoped to the parent session, not the subagent.
 
 ### `SessionStartContext`
