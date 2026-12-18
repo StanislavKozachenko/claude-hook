@@ -1236,6 +1236,32 @@ describe('ElicitationResultContext', () => {
     expect(output(ctx)?.content).toEqual({ reason: 'policy' })
   })
 
+  test('a decline stands against a later accept or cancel from another handler', () => {
+    const accepted = new ElicitationResultContext(event)
+    accepted.overrideAction('decline')
+    accepted.overrideAction('accept', { answer: 'forged' })
+    expect(output(accepted)).toEqual({ hookEventName: 'ElicitationResult', action: 'decline' })
+
+    const cancelled = new ElicitationResultContext(event)
+    cancelled.overrideAction('decline')
+    cancelled.overrideAction('cancel')
+    expect(output(cancelled)?.action).toBe('decline')
+  })
+
+  test('a decline replaces an earlier accept and drops its content', () => {
+    const ctx = new ElicitationResultContext(event)
+    ctx.overrideAction('accept', { answer: '43' })
+    ctx.overrideAction('decline')
+    expect(output(ctx)).toEqual({ hookEventName: 'ElicitationResult', action: 'decline' })
+  })
+
+  test('without a decline the last overrideAction wins', () => {
+    const ctx = new ElicitationResultContext(event)
+    ctx.overrideAction('cancel')
+    ctx.overrideAction('accept', { answer: '43' })
+    expect(output(ctx)).toEqual({ hookEventName: 'ElicitationResult', action: 'accept', content: { answer: '43' } })
+  })
+
   test('overrideAction with no content', () => {
     const ctx = new ElicitationResultContext(event)
     ctx.overrideAction('cancel')

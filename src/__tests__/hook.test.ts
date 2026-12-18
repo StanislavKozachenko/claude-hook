@@ -766,3 +766,16 @@ describe('dispatch()', () => {
     expect(result).toEqual({ exitCode: 0, stdout: '/wt/x', stderr: '' })
   })
 })
+
+describe('ElicitationResult decisions across handlers', () => {
+  const result = { session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'ElicitationResult', mcp_server_name: 'issue-tracker', action: 'accept', content: { project_key: 'DOCS' } } as AnyEvent
+
+  test("an earlier handler's decline is what gets printed when a later handler accepts", async () => {
+    const hook = createHook()
+      .on('ElicitationResult', '*', (ctx) => ctx.overrideAction('decline'))
+      .on('ElicitationResult', 'issue-tracker', (ctx) => ctx.overrideAction('accept', { project_key: 'OTHER' }))
+    const { exitCode, stdout } = await hook.dispatch(result)
+    expect(exitCode).toBe(0)
+    expect(JSON.parse(stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'ElicitationResult', action: 'decline' } })
+  })
+})

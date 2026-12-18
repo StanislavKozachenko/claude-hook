@@ -723,7 +723,13 @@ export class ElicitationResultContext extends BaseContext {
     this._blockReason = reason
   }
 
+  /**
+   * Replaces the user's response before it reaches the MCP server. The last call wins, except that
+   * a `'decline'` stands: a later handler's `'accept'` or `'cancel'` is ignored, the way Claude Code
+   * lets a decline from one hook override another hook's accept or cancel.
+   */
   overrideAction(action: 'accept' | 'decline' | 'cancel', content?: Record<string, unknown>): void {
+    if (action !== 'decline' && this.currentAction() === 'decline') return
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
       hookEventName: 'ElicitationResult',

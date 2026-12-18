@@ -194,7 +194,7 @@ Reads stdin, routes to matching handlers, writes output, exits. Call once at the
 
 Every handler that matches an event runs in registration order on one shared `ctx`, and their output merges into a single JSON object. `ctx.block()` stops the chain; output set before it is still printed, since Claude Code reads JSON on exit 2 too — so `suppressOriginalPrompt()`, `halt()` and `setSystemMessage()` work alongside a block, but no field (not even `allow()`) lets a blocked action through. The exception runs the other way: on `Stop`, `SubagentStop`, `TeammateIdle` and `TaskCompleted`, `halt()` wins over `block()` — Claude (or the teammate) stops instead of continuing. Setters like `setTitle()` keep the last call; `addContext()` appends, so each handler's text reaches Claude (joined with newlines).
 
-Conflicting decisions resolve the way Claude Code resolves them across separate hooks, so a later handler can't loosen an earlier one's verdict: `defer()` > `ask()` > `allow()` on `PreToolUse` (and `deny()` > `ask()` > `allow()` on `PreModelSwitch`), `deny()` > `defer()` > `ask()` on `PreSkillShellCommand`, on `PermissionRequest` a `deny()` stands against a later `allow()`, and on `Elicitation` a `decline()` overrides `accept()`/`cancel()`.
+Conflicting decisions resolve the way Claude Code resolves them across separate hooks, so a later handler can't loosen an earlier one's verdict: `defer()` > `ask()` > `allow()` on `PreToolUse` (and `deny()` > `ask()` > `allow()` on `PreModelSwitch`), `deny()` > `defer()` > `ask()` on `PreSkillShellCommand`, on `PermissionRequest` a `deny()` stands against a later `allow()`, on `Elicitation` a `decline()` overrides `accept()`/`cancel()`, and on `ElicitationResult` an `overrideAction('decline')` stands against a later `'accept'` or `'cancel'`.
 
 Don't worry about `console.log()` in a handler: Claude Code reads stdout as JSON only when the JSON object is alone there, so `run()` holds back what handlers print. If the hook has output of its own (a decision, context, a plain-text path), the printed text goes to stderr instead, where it shows up in the debug log; otherwise it passes through unchanged, as plain-text stdout. Use `console.error()` for logging.
 
@@ -488,7 +488,7 @@ hook.on('ElicitationResult', '*', (ctx) => {
   ctx.action         // 'accept' | 'decline' | 'cancel'
   ctx.content        // the user's answer, if accepted
   // Override the already-given answer before it's sent to the MCP server
-  ctx.overrideAction('decline')
+  ctx.overrideAction('decline')  // stands: a later handler's 'accept' or 'cancel' can't undo it
 })
 ```
 
