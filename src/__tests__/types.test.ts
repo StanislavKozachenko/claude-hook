@@ -46,6 +46,17 @@ hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.allow() })
 hook.on('PreSkillShellCommand', '*', (ctx) => { ctx.modify({ command: 'true' }) })
 hook.on('Stop', '*', (ctx) => { const active: boolean = ctx.stopHookActive; if (!active) ctx.block('not done yet') })
 hook.on('SubagentStop', '*', (ctx) => { const active: boolean = ctx.stopHookActive; void active })
+hook.on('UserPromptSubmit', '*', (ctx) => {
+  for (const attachment of ctx.attachments ?? []) {
+    const type: string = attachment.type
+    const mediaType: string | undefined = attachment.media_type
+    const filePath: string | undefined = attachment.file_path
+    if (attachment.type === 'image' || attachment.type === 'document' || attachment.type === 'a-future-type') void type
+    void mediaType; void filePath
+  }
+})
+// @ts-expect-error — attachments is absent before Claude Code v2.1.348
+hook.on('UserPromptSubmit', '*', (ctx) => { ctx.attachments.length })
 hook.on('WorktreeRemove', '*', (ctx) => { ctx.block('keep it') })
 hook.on('PostToolUse', 'Edit', (ctx) => { ctx.block(`lint failed in ${ctx.input.file_path}`) })
 hook.on('PreCompact', '*', (ctx) => { ctx.addInstructions('keep TODOs') })
