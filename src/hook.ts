@@ -282,7 +282,8 @@ export interface HookOptions {
    * `'block'`: exit 2 — fail closed on events that can block (e.g. PreToolUse). A PermissionRequest
    * is denied and a UserPromptSubmit is blocked through JSON with exit 0. Stop, SubagentStop,
    * TaskCompleted and TeammateIdle still exit 1.
-   * Under either value, a `ctx.block()` made before the failure stands (except on those four events).
+   * Under either value, a `ctx.block()` made before the failure stands (except on those four events),
+   * and so does a `deny()` or a decline.
    */
   onFailure?: 'continue' | 'block'
 }
@@ -299,6 +300,18 @@ const KEEP_WORKING_EVENTS = new Set(['Stop', 'SubagentStop', 'TaskCompleted', 'T
 // https://code.claude.com/docs/en/hooks.md#exit-code-output
 const JSON_BLOCK_EVENTS = new Set([...KEEP_WORKING_EVENTS, 'UserPromptSubmit'])
 
+// Whether the output carries a refusal made through JSON: deny() on PermissionRequest,
+// PreSkillShellCommand and PreModelSwitch, decline() on Elicitation, overrideAction('decline') on
+// ElicitationResult. On each of these contexts a later handler can't loosen it, so the output that
+// holds one is safe to print as it stands
+function isDenied(ctx: BaseContext): boolean {
+  const specific = ctx._getOutput().hookSpecificOutput
+  if (specific === undefined) return false
+  if ('permissionDecision' in specific && specific.permissionDecision === 'deny') return true
+  if ('decision' in specific && specific.decision.behavior === 'deny') return true
+  return 'action' in specific && specific.action === 'decline'
+}
+
 export class HookHandler {
   private registrations: Registration[] = []
   private readonly onFailure: 'continue' | 'block'
@@ -311,7 +324,7 @@ export class HookHandler {
     this.onFailure = options.onFailure ?? 'continue'
   }
 
-  // A failure with no block() recorded (handlerFailed() covers the other case).
+  // A failure with no block() or denial recorded (handlerFailed() covers those).
   // Never prints accumulated output: with exit 1, valid JSON on stdout still applies
   // (an earlier handler's allow() would win), so failure leaves stdout empty or prints only a deny
   // or a block
@@ -347,7 +360,7 @@ export class HookHandler {
     return result(2, json, `${ctx._getBlockReason()}\n${note}`)
   }
 
-  // A handler failed. A block() it (or an earlier handler) had already recorded stands: the
+  // A handler failed. A block() or a denial it (or an earlier handler) had already recorded stands: the
   // decision was made, and dropping it would let the action through. Not on the keep-working
   // events, where a handler that blocks and crashes every time would keep Claude going
   private handlerFailed(message: string, eventName: string): HookResult {
@@ -355,6 +368,12 @@ export class HookHandler {
     if (ctx !== undefined && ctx._isBlocked() && !KEEP_WORKING_EVENTS.has(eventName)) {
       this.failed = true
       return this.blocked(ctx, eventName, `claude-hook: ${message}\n`)
+    }
+    // The same for a denial made through JSON: it leaves as it would have without the failure,
+    // exit 0 with the output that carries it. None of the keep-working events has one
+    if (ctx !== undefined && isDenied(ctx)) {
+      this.failed = true
+      return result(0, JSON.stringify(ctx._getOutput()), `claude-hook: ${message}\n`)
     }
     return this.fail(message, eventName)
   }

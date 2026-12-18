@@ -42,6 +42,17 @@ createHook({ onFailure })
     }
     if (mode === undefined) ctx.allow()
   })
+  .on('PermissionRequest', 'Bash', async (ctx) => {
+    ctx.deny('destructive command')
+    if (mode === 'denies-then-throws') throw new Error('audit log unavailable')
+    if (mode === 'denies-then-late-throw') {
+      setTimeout(() => {
+        throw new Error('late boom')
+      }, 0)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (mode === 'denies-then-never-settles') await new Promise(() => {})
+  })
   .on('SessionStart', '*', () => {
     console.log('plain context for Claude')
   })
