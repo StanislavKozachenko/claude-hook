@@ -7,9 +7,11 @@ const { pathToFileURL } = require('url')
 
 const subcommand = process.argv[2]
 const file = process.argv[3]
+// Everything after the script path belongs to the script: `claude-hook run hook.ts --strict`
+const scriptArgs = process.argv.slice(4)
 
 if (subcommand !== 'run' || !file) {
-  process.stderr.write('Usage: claude-hook run <file>\n')
+  process.stderr.write('Usage: claude-hook run <file> [args...]\n')
   process.exit(1)
 }
 
@@ -27,10 +29,10 @@ if (!fs.existsSync(script)) {
 let args
 try {
   if (typeof require('module').register === 'function') {
-    args = ['--import', pathToFileURL(require.resolve('tsx')).href, script]
+    args = ['--import', pathToFileURL(require.resolve('tsx')).href, script, ...scriptArgs]
   } else {
     // tsx bin entry: "tsx": "dist/cli.mjs"
-    args = [path.join(path.dirname(require.resolve('tsx/package.json')), 'dist', 'cli.mjs'), script]
+    args = [path.join(path.dirname(require.resolve('tsx/package.json')), 'dist', 'cli.mjs'), script, ...scriptArgs]
   }
 } catch {
   process.stderr.write('tsx is not found. Try reinstalling claude-hook.\n')
