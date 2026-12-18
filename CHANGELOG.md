@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.9.1] - 2026-12-18
+
+### Fixed
+
+- keep a block() made before the handler fails (#349)
+- keep a decline when a later overrideAction() accepts or cancels (#347)
+
+### Changed
+
+- warn that handler stdout shaped like JSON is not read as plain text (#351)
+
+---
+
+
 ## [1.9.0] - 2026-12-18
 
 ### Added
