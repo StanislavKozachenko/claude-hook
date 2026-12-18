@@ -124,6 +124,8 @@ createHook({ onFailure: 'block' })
 
 claude-hook gets there with exit 2 on most events. Two events take a JSON decision with exit 0 instead, the same output `ctx.block()` / `ctx.deny()` give there: a failed `PermissionRequest` handler prints a `deny` decision (exit 2 isn't read as a decision on that event), and a failed `UserPromptSubmit` handler prints `{"decision":"block","reason":...}`. When stdin itself is unusable the event name is unknown, so the hook can only exit 2: that blocks a tool call or a prompt, but it doesn't deny a `PermissionRequest`.
 
+A block that was already made survives the failure. When a handler calls `ctx.block()` and then throws, rejects or never finishes, the hook still blocks, whatever `onFailure` says: the result is the one `block()` alone would give (exit 2 — or the decision JSON on `UserPromptSubmit` — with the output set before it), and the `claude-hook: ...` failure line follows the reason on stderr. `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle` are the exception: a failure there still exits 1 and drops the block, so a handler that blocks and crashes every time can't keep Claude working. Only `block()` is kept — a decision made through JSON before the failure (`allow()`, `ask()`, `deny()`, `accept()`, `cancel()`, ...) is discarded with the rest of the output; on `PermissionRequest`, `onFailure: 'block'` is what denies the request then.
+
 An event claude-hook doesn't know yet — one a newer Claude Code adds — is not a failure: handlers registered for `'*'` get a `GenericContext`, and with no matching handler the hook exits 0.
 
 ### Performance
@@ -162,7 +164,7 @@ Returns a `HookHandler` instance.
     - `UserPromptSubmit` — the prompt is rejected through `{"decision":"block","reason":...}` with exit 0, like `ctx.block()` on this event
     - `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle` — still exit 1: exit 2 would send Claude back to work each time a broken handler ran
 
-Either way a one-line `claude-hook: ...` message goes to stderr (on a denied `PermissionRequest` it is also the deny message, on a blocked `UserPromptSubmit` the block reason), and output set by earlier handlers is discarded. See [Fail closed](#fail-closed) for what this covers and what only settings.json can.
+Either way a one-line `claude-hook: ...` message goes to stderr (on a denied `PermissionRequest` it is also the deny message, on a blocked `UserPromptSubmit` the block reason), and output set by earlier handlers is discarded. One exception: a `ctx.block()` made before the failure stands, with its output, on every event but those four — see [Fail closed](#fail-closed), which also lists what this covers and what only settings.json can.
 
 ```ts
 createHook({ onFailure: 'block' })

@@ -25,6 +25,21 @@ createHook({ onFailure })
       console.log(JSON.stringify({ systemMessage: 'printed by hand' }))
       process.exit(0)
     }
+    if (mode === 'blocks-then-throws') {
+      ctx.block('destructive command')
+      throw new Error('audit log unavailable')
+    }
+    if (mode === 'blocks-then-late-throw') {
+      ctx.block('destructive command')
+      setTimeout(() => {
+        throw new Error('late boom')
+      }, 0)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (mode === 'blocks-then-never-settles') {
+      ctx.block('destructive command')
+      await new Promise(() => {})
+    }
     if (mode === undefined) ctx.allow()
   })
   .on('SessionStart', '*', () => {
