@@ -382,9 +382,10 @@ hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => {
 ```ts
 hook.on('Stop', '*', (ctx) => {
   ctx.lastAssistantMessage  // last message Claude produced
+  ctx.stopHookActive        // true when Claude is already continuing because a stop hook blocked
   ctx.backgroundTasks       // in-flight background work, e.g. [{ id, type, status, description, ... }]
   ctx.sessionCrons          // scheduled wakeups (CronCreate/ScheduleWakeup/loop) that will wake this session
-  ctx.block('not done yet') // JSON decision: "block" with exit 0 — prevents Claude from stopping
+  if (!ctx.stopHookActive) ctx.block('not done yet') // JSON decision: "block" with exit 0 — prevents Claude from stopping
   ctx.addContext('non-error feedback')  // conversation continues so the model can act on it
 })
 
@@ -392,12 +393,17 @@ hook.on('SubagentStop', '*', (ctx) => {
   ctx.agentId              // subagent identifier
   ctx.agentType            // e.g. 'Explore'
   ctx.agentTranscriptPath  // path to the subagent's transcript
+  ctx.stopHookActive       // true when the subagent is already continuing because a stop hook blocked
   ctx.backgroundTasks       // in-flight background work of the parent session
   ctx.sessionCrons          // scheduled wakeups that will wake the parent session
   ctx.addContext('non-error feedback')  // delivered to the subagent, which continues
 })
 ```
 
+> A handler that blocks on every call keeps the turn going: check `ctx.stopHookActive` (or a condition that
+> can become true) before `ctx.block()`. Claude Code ends the turn anyway after eight continuations in a
+> row; the count resets when Claude calls a tool, and `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the cap.
+>
 > On `SubagentStop`, `backgroundTasks`/`sessionCrons` are scoped to the parent session, not the subagent.
 
 ### `SessionStartContext`

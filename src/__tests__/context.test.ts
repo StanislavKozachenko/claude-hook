@@ -1034,6 +1034,13 @@ describe('StopContext', () => {
     expect(ctx.lastAssistantMessage).toBe('Subagent done.')
   })
 
+  test('stopHookActive reads stop_hook_active on Stop and SubagentStop', () => {
+    expect(new StopContext(stopEvent).stopHookActive).toBe(false)
+    expect(new StopContext({ ...stopEvent, stop_hook_active: true }).stopHookActive).toBe(true)
+    expect(new StopContext(subagentStopEvent).stopHookActive).toBe(false)
+    expect(new StopContext({ ...subagentStopEvent, stop_hook_active: true }).stopHookActive).toBe(true)
+  })
+
   test('agentId, agentType, and agentTranscriptPath accessors for SubagentStop', () => {
     const ctx = new StopContext(subagentStopEvent)
     expect(ctx.agentId).toBe('agent-1')
