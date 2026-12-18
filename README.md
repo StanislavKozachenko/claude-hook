@@ -145,7 +145,7 @@ Claude Code starts the hook process on every matching event and waits for it, so
 }
 ```
 
-`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is)); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
+`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is)); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. Arguments after the script path are passed on to the script, so one script can serve several settings.json entries: `claude-hook run .claude/hooks/index.ts --strict` leaves `--strict` in `process.argv.slice(2)`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
 
 ## API
 
