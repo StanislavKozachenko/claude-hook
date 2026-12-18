@@ -233,7 +233,7 @@ All contexts expose:
 | `ctx.cwd` | Working directory |
 | `ctx.transcriptPath` | Path to the conversation transcript (written asynchronously, may lag the current turn) |
 | `ctx.hookEventName` | Event name |
-| `ctx.agentId` | Subagent ID when the hook fires inside a subagent, else `undefined` (main thread) |
+| `ctx.agentId` | ID of the subagent or in-process teammate the hook fires in, else `undefined` (main thread) |
 | `ctx.agentType` | Agent name inside a subagent or a `--agent` session, else `undefined` |
 | `ctx.promptId` | Current prompt ID, if present |
 | `ctx.effort` | `{ level }` for the current turn, if present |
@@ -413,7 +413,7 @@ hook.on('SubagentStop', '*', (ctx) => {
 hook.on('SessionStart', '*', (ctx) => {
   ctx.source                       // 'startup' | 'resume' | 'clear' | 'compact' | 'fork'
   ctx.model                        // e.g. 'claude-sonnet-4-6'
-  ctx.sessionTitle                 // resume/fork only
+  ctx.sessionTitle                 // the session's custom title (--name, /rename, a hook's setTitle()), undefined when none is set
   ctx.secondsSinceLastResponse     // resume/fork only
   ctx.contextTokens                // resume/fork only
   ctx.promptCacheLikelyExpired     // resume/fork only
@@ -552,15 +552,16 @@ hook.on('TaskCreated', '*', (ctx) => {
   ctx.taskId          // unique task identifier
   ctx.taskSubject     // short task title
   ctx.taskDescription // longer task description, if given
-  ctx.teammateName    // assigned teammate, if any (requires Agent Teams)
+  ctx.teammateName    // teammate creating the task, if any (agent teams)
   ctx.block('reason') // exit 2, rolls back the task creation
 })
 ```
 
 > `TaskCompleted`'s `ctx.block()` keeps the task open by printing `{"decision":"block","reason":...}` with exit 0, like `Stop` — the model gets `reason` and keeps working.
 >
-> `TaskCreated`/`TaskCompleted` require the experimental Agent Teams feature
-> (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`).
+> `TaskCreated`/`TaskCompleted` fire in any session that has the Task tools (`TaskCreate`, `TaskUpdate`) —
+> agent teams aren't required. With agent teams (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`), `TaskCompleted`
+> also fires when a teammate finishes its turn with tasks still in progress.
 
 ### `WorktreeCreateContext` / `WorktreeRemoveContext`
 
@@ -603,10 +604,11 @@ hook.on('SessionEnd', 'logout', (ctx) => {
 })
 ```
 
-> Claude Code gives `SessionEnd` a much shorter exit-time budget than other hooks
-> (historically ~1.5s, regardless of the hook's own `timeout`), so slow-starting
-> commands (e.g. `npx`) can get killed before they run. Override it with the
-> `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` environment variable if you need more time.
+> Claude Code gives `SessionEnd` hooks 1.5 seconds by default, far less than other events, so
+> slow-starting commands (e.g. `npx`) can get killed before they run. To get more time, set
+> `timeout` on the hook entry in a settings file — the budget rises to the highest such `timeout`,
+> up to 60 seconds; a plugin hook's `timeout` doesn't raise it — or set the
+> `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` environment variable.
 
 ### `SubagentStartContext`
 
@@ -623,13 +625,17 @@ hook.on('SubagentStart', '*', (ctx) => {
 ```ts
 hook.on('ConfigChange', '*', (ctx) => {
   ctx.source    // 'user_settings' | 'project_settings' | 'local_settings' | 'policy_settings' | 'skills'
-  ctx.filePath  // absolute path to the changed config file
+  ctx.filePath  // absolute path to the changed config file, may be undefined
+  ctx.block('settings changes need approval')  // exit 2, skips the reload that follows the change
 })
 
 hook.on('ConfigChange', 'user_settings', (ctx) => {
   // matcher filters on ctx.source
 })
 ```
+
+> `block()` skips the settings or skill reload; the change stays on disk. Claude Code ignores it for
+> `policy_settings` and never shows the reason — it only goes to the debug log.
 
 ### `TeammateIdleContext`
 

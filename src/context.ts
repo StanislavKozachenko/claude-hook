@@ -98,7 +98,7 @@ export class BaseContext {
   get cwd(): string { return this.event.cwd }
   get transcriptPath(): string { return this.event.transcript_path }
   get hookEventName(): HookEventName { return this.event.hook_event_name }
-  /** Present only when the hook fires inside a subagent — use it to tell subagent calls from main-thread calls. */
+  /** Present only when the hook fires inside a subagent or an in-process teammate — use it to tell their calls from main-thread calls. */
   get agentId(): string | undefined { return this.event.agent_id }
   /** Present inside a subagent, or on the main thread of a `--agent` session. */
   get agentType(): string | undefined { return this.event.agent_type }
