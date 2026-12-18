@@ -7,6 +7,7 @@ import type {
   PostToolBatchEvent,
   PostToolBatchToolCall,
   UserPromptSubmitEvent,
+  UserPromptAttachment,
   UserPromptExpansionEvent,
   PreSkillShellCommandEvent,
   SessionStartEvent,
@@ -347,6 +348,8 @@ export class UserPromptSubmitContext extends BaseContext {
   get prompt(): string { return this.event.prompt }
   get source(): 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event' | undefined { return this.event.source }
   get sessionTitle(): string | undefined { return this.event.session_title }
+  /** Images and documents sent with the prompt; `undefined` before Claude Code v2.1.348. Files referenced with `@` aren't listed. */
+  get attachments(): UserPromptAttachment[] | undefined { return this.event.attachments }
 
   /**
    * Rejects the prompt; `reason` is shown to the user. Printed as `{"decision":"block","reason":...}`

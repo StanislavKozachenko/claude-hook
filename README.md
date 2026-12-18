@@ -324,6 +324,7 @@ hook.on('UserPromptSubmit', '*', (ctx) => {
   ctx.prompt                    // user message text
   ctx.source                    // 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event' | undefined
   ctx.sessionTitle              // undefined unless already set
+  ctx.attachments               // [{ type: 'image' | 'document', media_type?, file_path? }] sent with the prompt (Claude Code v2.1.348+), else undefined
   ctx.block('reason')           // rejects the prompt: {"decision":"block","reason":...} with exit 0; reason is shown to the user
   ctx.addContext('extra context injected before Claude sees the prompt')
   ctx.setTitle('Session title')
