@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.9.2] - 2026-12-18
+
+### Fixed
+
+- keep a deny() or decline made before the handler fails (#353)
+
+---
+
+
 ## [1.9.1] - 2026-12-18
 
 ### Fixed
