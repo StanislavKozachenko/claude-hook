@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.9.0] - 2026-12-18
+
+### Added
+
+- add attachments (#341)
+- add stopHookActive to StopContext (#339)
+
+### Fixed
+
+- pass the arguments after the script path on to the script (#343)
+
+### Changed
+
+- correct the Task event, SessionEnd timeout, session title and agentId notes (#345)
+- describe the JSON decisions of onFailure: 'block' in the fail-closed table (#337)
+
+---
+
+
 ## [1.8.0] - 2026-12-14
 
 ### Added
