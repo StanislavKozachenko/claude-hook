@@ -253,11 +253,23 @@ export interface PostToolUseFailureEvent extends BaseEvent {
   mcp_server?: McpServerProvenance
 }
 
+/** An image or document sent with a prompt. Files referenced by path, such as with `@`, aren't listed. */
+export interface UserPromptAttachment {
+  // `(string & {})` keeps autocomplete for the documented values while a newer CLI's type still compiles
+  type: 'image' | 'document' | (string & {})
+  /** e.g. `image/png` */
+  media_type?: string
+  /** Where Claude Code saved the image, when it did */
+  file_path?: string
+}
+
 export interface UserPromptSubmitEvent extends BaseEvent {
   hook_event_name: 'UserPromptSubmit'
   prompt: string
   source?: 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event'
   session_title?: string
+  /** Images and documents sent with the prompt (Claude Code v2.1.348+) */
+  attachments?: UserPromptAttachment[]
 }
 
 export interface UserPromptExpansionEvent extends BaseEvent {

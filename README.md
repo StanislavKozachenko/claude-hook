@@ -114,13 +114,15 @@ createHook({ onFailure: 'block' })
 
 | What goes wrong | Default | `"onFailure": "block"` in settings.json | `createHook({ onFailure: 'block' })` |
 |---|---|---|---|
-| A handler throws or rejects, also from a timer or a promise nobody awaited | exit 1 — action goes ahead | blocked | exit 2 — blocked |
-| A handler awaits a promise that never settles | exit 1 — action goes ahead | blocked | exit 2 — blocked |
-| stdin is empty, isn't a hook event, or exceeds the 10 MiB cap | exit 1 — action goes ahead | blocked | exit 2 — blocked |
+| A handler throws or rejects, also from a timer or a promise nobody awaited | exit 1 — action goes ahead | blocked | blocked — exit 2, or the event's JSON decision with exit 0 |
+| A handler awaits a promise that never settles | exit 1 — action goes ahead | blocked | blocked — exit 2, or the event's JSON decision with exit 0 |
+| stdin is empty, isn't a hook event, or exceeds the 10 MiB cap | exit 1 — action goes ahead | blocked | exit 2 — blocked wherever exit 2 blocks |
 | The script is missing, doesn't compile, or an import fails | exit 1 — action goes ahead | blocked | not covered: your script never ran |
 | The hook times out, or `npx` can't start | action goes ahead | blocked | not covered |
 
-"Blocked" is what exit code 2 does on that event: a `PreToolUse` failure blocks the tool call, a `UserPromptSubmit` failure rejects the prompt, and a `PermissionRequest` failure denies the request. Neither switch has an effect on `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle` (a failure there never keeps Claude working), nor on events that can't block, nor on `async` hooks.
+"Blocked" is what exit code 2 does on that event: a `PreToolUse` failure blocks the tool call, a `UserPromptSubmit` failure rejects the prompt, and a `PermissionRequest` failure denies the request. Neither switch has an effect on `Stop`, `SubagentStop`, `TaskCompleted` and `TeammateIdle` (a failure there never keeps Claude working — claude-hook still exits 1 on them), nor on events that can't block, nor on `async` hooks.
+
+claude-hook gets there with exit 2 on most events. Two events take a JSON decision with exit 0 instead, the same output `ctx.block()` / `ctx.deny()` give there: a failed `PermissionRequest` handler prints a `deny` decision (exit 2 isn't read as a decision on that event), and a failed `UserPromptSubmit` handler prints `{"decision":"block","reason":...}`. When stdin itself is unusable the event name is unknown, so the hook can only exit 2: that blocks a tool call or a prompt, but it doesn't deny a `PermissionRequest`.
 
 An event claude-hook doesn't know yet — one a newer Claude Code adds — is not a failure: handlers registered for `'*'` get a `GenericContext`, and with no matching handler the hook exits 0.
 
@@ -322,6 +324,7 @@ hook.on('UserPromptSubmit', '*', (ctx) => {
   ctx.prompt                    // user message text
   ctx.source                    // 'user' | 'sdk' | 'system' | 'loop_wakeup' | 'schedule_wakeup' | 'poll_event' | undefined
   ctx.sessionTitle              // undefined unless already set
+  ctx.attachments               // [{ type: 'image' | 'document', media_type?, file_path? }] sent with the prompt (Claude Code v2.1.348+), else undefined
   ctx.block('reason')           // rejects the prompt: {"decision":"block","reason":...} with exit 0; reason is shown to the user
   ctx.addContext('extra context injected before Claude sees the prompt')
   ctx.setTitle('Session title')
@@ -380,9 +383,10 @@ hook.on('PreSkillShellCommand', 'Bash|PowerShell', (ctx) => {
 ```ts
 hook.on('Stop', '*', (ctx) => {
   ctx.lastAssistantMessage  // last message Claude produced
+  ctx.stopHookActive        // true when Claude is already continuing because a stop hook blocked
   ctx.backgroundTasks       // in-flight background work, e.g. [{ id, type, status, description, ... }]
   ctx.sessionCrons          // scheduled wakeups (CronCreate/ScheduleWakeup/loop) that will wake this session
-  ctx.block('not done yet') // JSON decision: "block" with exit 0 — prevents Claude from stopping
+  if (!ctx.stopHookActive) ctx.block('not done yet') // JSON decision: "block" with exit 0 — prevents Claude from stopping
   ctx.addContext('non-error feedback')  // conversation continues so the model can act on it
 })
 
@@ -390,12 +394,17 @@ hook.on('SubagentStop', '*', (ctx) => {
   ctx.agentId              // subagent identifier
   ctx.agentType            // e.g. 'Explore'
   ctx.agentTranscriptPath  // path to the subagent's transcript
+  ctx.stopHookActive       // true when the subagent is already continuing because a stop hook blocked
   ctx.backgroundTasks       // in-flight background work of the parent session
   ctx.sessionCrons          // scheduled wakeups that will wake the parent session
   ctx.addContext('non-error feedback')  // delivered to the subagent, which continues
 })
 ```
 
+> A handler that blocks on every call keeps the turn going: check `ctx.stopHookActive` (or a condition that
+> can become true) before `ctx.block()`. Claude Code ends the turn anyway after eight continuations in a
+> row; the count resets when Claude calls a tool, and `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises the cap.
+>
 > On `SubagentStop`, `backgroundTasks`/`sessionCrons` are scoped to the parent session, not the subagent.
 
 ### `SessionStartContext`

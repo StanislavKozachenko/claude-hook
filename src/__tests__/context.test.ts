@@ -487,6 +487,20 @@ describe('UserPromptSubmitContext', () => {
     expect(ctx.sessionTitle).toBe('Nightly check')
   })
 
+  test('attachments lists the images and documents sent with the prompt', () => {
+    const attachments = [
+      { type: 'image', media_type: 'image/png', file_path: '/home/user/.claude/image-cache/s/1.png' },
+      { type: 'document', media_type: 'application/pdf' },
+    ]
+    const ctx = new UserPromptSubmitContext({ ...promptEvent, attachments })
+    expect(ctx.attachments).toEqual(attachments)
+    expect(ctx.attachments?.filter((a) => a.type === 'image').map((a) => a.file_path)).toEqual(['/home/user/.claude/image-cache/s/1.png'])
+  })
+
+  test('attachments is undefined when Claude Code sends none', () => {
+    expect(new UserPromptSubmitContext(promptEvent).attachments).toBeUndefined()
+  })
+
   test('source and sessionTitle are undefined when omitted', () => {
     const ctx = new UserPromptSubmitContext(promptEvent)
     expect(ctx.source).toBeUndefined()
@@ -1032,6 +1046,13 @@ describe('StopContext', () => {
   test('lastAssistantMessage accessor for SubagentStop', () => {
     const ctx = new StopContext(subagentStopEvent)
     expect(ctx.lastAssistantMessage).toBe('Subagent done.')
+  })
+
+  test('stopHookActive reads stop_hook_active on Stop and SubagentStop', () => {
+    expect(new StopContext(stopEvent).stopHookActive).toBe(false)
+    expect(new StopContext({ ...stopEvent, stop_hook_active: true }).stopHookActive).toBe(true)
+    expect(new StopContext(subagentStopEvent).stopHookActive).toBe(false)
+    expect(new StopContext({ ...subagentStopEvent, stop_hook_active: true }).stopHookActive).toBe(true)
   })
 
   test('agentId, agentType, and agentTranscriptPath accessors for SubagentStop', () => {

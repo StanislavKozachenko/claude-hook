@@ -49,6 +49,7 @@ export type {
   PermissionRequestEvent,
   PermissionDeniedEvent,
   UserPromptSubmitEvent,
+  UserPromptAttachment,
   UserPromptExpansionEvent,
   PreSkillShellCommandEvent,
   SessionStartEvent,
