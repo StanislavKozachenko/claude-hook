@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.10.0] - 2026-12-22
+
+### Added
+
+- add model and contextWindow (#361)
+
+### Fixed
+
+- deprecate addContext(), which Claude Code ignores (#362)
+- keep overlapping dispatch() calls apart when a handler fails (#360)
+- apply onFailure to a script error raised while stdin is read (#359)
+
+### Changed
+
+- warn that console.log() before run() breaks the JSON output (#363)
+
+---
+
+
 ## [1.9.2] - 2026-12-18
 
 ### Fixed
