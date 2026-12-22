@@ -115,6 +115,7 @@ createHook({ onFailure: 'block' })
 | What goes wrong | Default | `"onFailure": "block"` in settings.json | `createHook({ onFailure: 'block' })` |
 |---|---|---|---|
 | A handler throws or rejects, also from a timer or a promise nobody awaited | exit 1 — action goes ahead | blocked | blocked — exit 2, or the event's JSON decision with exit 0 |
+| The script throws or rejects outside a handler once `hook.run()` was called, e.g. a config promise that fails while the event is read | exit 1 — action goes ahead | blocked | blocked — exit 2, or the event's JSON decision with exit 0 |
 | A handler awaits a promise that never settles | exit 1 — action goes ahead | blocked | blocked — exit 2, or the event's JSON decision with exit 0 |
 | stdin is empty, isn't a hook event, or exceeds the 10 MiB cap | exit 1 — action goes ahead | blocked | exit 2 — blocked wherever exit 2 blocks |
 | The script is missing, doesn't compile, or an import fails | exit 1 — action goes ahead | blocked | not covered: your script never ran |

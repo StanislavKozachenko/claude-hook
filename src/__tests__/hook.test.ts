@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
 import { Readable } from 'stream'
 import { createHook } from '../hook'
 import type { HookOptions } from '../hook'
@@ -103,6 +103,38 @@ describe('run() failures outside the handler chain', () => {
     expect(edge('late-throw')).toEqual({ code: 1, stdout: '', stderr })
     expect(edge('late-throw', 'block')).toEqual({ code: 2, stdout: '', stderr })
   })
+
+  test.each(['rejects', 'throws'])('a script that %s while stdin is read follows onFailure for the event', async (mode) => {
+    // Write the event only after the script has failed, as a slow pipe would
+    const run = (event: string, onFailure: string) => new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      const child = spawn(process.execPath, [runJs, 'run', fixture('script-error-hook.ts')], {
+        env: { ...process.env, HOOK_MODE: mode, HOOK_ON_FAILURE: onFailure },
+      })
+      let stdout = ''
+      let stderr = ''
+      child.stdout.on('data', (chunk) => { stdout += chunk })
+      child.stderr.on('data', (chunk) => {
+        // The fixture reports on stderr that its error is about to surface
+        if (stderr === '') setTimeout(() => child.stdin.end(event), 50)
+        stderr += chunk
+      })
+      child.stdin.on('error', () => {}) // a script that died early closes the pipe
+      child.on('close', (code) => resolve({ code, stdout, stderr: stderr.replace('failing\n', '') }))
+    })
+    const stderr = 'claude-hook: hook script failed: config missing\n'
+    const stop = JSON.stringify({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'Stop', stop_hook_active: false })
+    const prompt = JSON.stringify({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'UserPromptSubmit', prompt: 'hi' })
+    const [open, closed, stopped, prompted] = await Promise.all([
+      run(bashEvent, 'continue'), run(bashEvent, 'block'), run(stop, 'block'), run(prompt, 'block'),
+    ])
+    expect(open).toEqual({ code: 1, stdout: '', stderr })
+    expect(closed).toEqual({ code: 2, stdout: '', stderr })
+    // Keep-working events never fail closed
+    expect(stopped).toEqual({ code: 1, stdout: '', stderr })
+    expect(prompted).toEqual({
+      code: 0, stdout: JSON.stringify({ decision: 'block', reason: 'claude-hook: hook script failed: config missing' }), stderr,
+    })
+  }, 20_000)
 
   test('empty stdin and a BOM before the JSON', () => {
     expect(runHook('edge-hook.ts', '')).toEqual({ code: 1, stdout: '', stderr: 'claude-hook: stdin is empty, expected the hook event JSON\n' })
