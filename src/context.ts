@@ -106,6 +106,10 @@ export class BaseContext {
   get effort(): { level: string } | undefined { return this.event.effort }
   get scratchpadDir(): string | undefined { return this.event.scratchpad_dir }
   get permissionMode(): PermissionMode | undefined { return this.event.permission_mode }
+  /** ID of the model in use, e.g. `claude-opus-4-6[1m]`; inside a subagent, the subagent's model. Present on tool, permission and Stop events (Claude Code v2.1.345+), and on `SessionStart` when known. */
+  get model(): string | undefined { return this.event.model }
+  /** Size of the model's context window in tokens. Present on the same events as `model`, except `SessionStart`. */
+  get contextWindow(): { context_window_size: number } | undefined { return this.event.context_window }
 
   /** OSC 0/1/2/9/99/777 or BEL only — anything else is dropped by Claude Code. Works even on events that discard systemMessage (e.g. Notification, StopFailure). */
   setTerminalSequence(sequence: string): void {
@@ -533,7 +537,6 @@ export class SessionStartContext extends BaseContext {
   constructor(event: SessionStartEvent) { super(event) }
 
   get source(): 'startup' | 'resume' | 'clear' | 'compact' | 'fork' { return this.event.source }
-  get model(): string | undefined { return this.event.model }
   get sessionTitle(): string | undefined { return this.event.session_title }
   get secondsSinceLastResponse(): number | undefined { return this.event.seconds_since_last_response }
   get contextTokens(): number | undefined { return this.event.context_tokens }

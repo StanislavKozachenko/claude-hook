@@ -244,6 +244,8 @@ All contexts expose:
 | `ctx.effort` | `{ level }` for the current turn, if present |
 | `ctx.scratchpadDir` | Session's scratchpad directory path, if present (Claude Code v2.1.257+) |
 | `ctx.permissionMode` | `'default' \| 'plan' \| 'acceptEdits' \| 'auto' \| 'dontAsk' \| 'bypassPermissions'`, if present |
+| `ctx.model` | ID of the model in use, e.g. `'claude-opus-4-6[1m]'`; inside a subagent, the subagent's model. Present on tool, permission and Stop events (Claude Code v2.1.345+), and on `SessionStart` when known |
+| `ctx.contextWindow` | `{ context_window_size }` — the model's context window in tokens; same events as `ctx.model`, except `SessionStart` |
 | `ctx.setTerminalSequence(seq)` | Emit a terminal escape sequence (desktop notification, window title, bell — OSC 0/1/2/9/99/777 or BEL only). Works on every event, even ones that discard `systemMessage` |
 | `ctx.setSystemMessage(msg)` | Show a warning to the user (`systemMessage`). Some events discard it (e.g. `Setup`, `SessionEnd`, `PreCompact`, `ConfigChange`) |
 | `ctx.halt(stopReason?)` | Set `continue: false` — Claude stops processing after the hook runs; `stopReason` is shown to the user. It doesn't block a `PreToolUse` call — add `ctx.block()` for that. On `TeammateIdle`/`TaskCompleted` the teammate goes idle instead |
