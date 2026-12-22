@@ -748,6 +748,10 @@ export class NotificationContext extends BaseContext {
   get message(): string { return this.event.message }
   get title(): string | undefined { return this.event.title }
 
+  /**
+   * @deprecated Claude Code doesn't pass `additionalContext` from a Notification hook to Claude, so
+   * this has no effect. Will be removed in the next major.
+   */
   addContext(text: string): void {
     this._output.hookSpecificOutput = {
       ...this._output.hookSpecificOutput,
