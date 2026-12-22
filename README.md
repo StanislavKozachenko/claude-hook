@@ -534,9 +534,11 @@ hook.on('Notification', '*', (ctx) => {
   ctx.notificationType  // e.g. 'permission_prompt' | 'idle_prompt' | 'auth_success' | 'elicitation_dialog'
   ctx.message           // notification text
   ctx.title             // string | undefined — notification title, when present
-  ctx.addContext('note for Claude')  // non-error feedback delivered to the model
 })
 ```
+
+> `addContext()` is deprecated here — Claude Code doesn't pass a Notification hook's `additionalContext` to
+> Claude. Use the hook for side effects, or `setTerminalSequence()` for a desktop notification.
 
 ### `InstructionsLoadedContext`
 
