@@ -882,6 +882,21 @@ describe('a block() recorded before the handler fails', () => {
     expect(await hook.dispatch(bash)).toEqual({ exitCode: 1, stdout: '', stderr: 'claude-hook: PreToolUse handler failed: audit log unavailable\n' })
   })
 
+  test('overlapping dispatch() calls each keep their own block', async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+    const hook = createHook().on('PreToolUse', 'Bash', async (ctx) => {
+      const { command } = ctx.input
+      if (command === 'blocks') ctx.block('policy')
+      await tick()
+      if (command !== 'passes') throw new Error(command)
+    })
+    const run = (command: string) => hook.dispatch({ ...bash, tool_input: { command } } as AnyEvent)
+    const blocked = { exitCode: 2, stdout: '', stderr: 'policy\nclaude-hook: PreToolUse handler failed: blocks\n' }
+    const failed = { exitCode: 1, stdout: '', stderr: 'claude-hook: PreToolUse handler failed: throws\n' }
+    expect(await Promise.all([run('throws'), run('blocks')])).toEqual([failed, blocked])
+    expect(await Promise.all([run('blocks'), run('passes')])).toEqual([blocked, { exitCode: 0, stdout: '', stderr: '' }])
+  })
+
   test('run(): stands when the handler throws, throws from a timer, or never finishes', () => {
     expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'blocks-then-throws' })).toEqual({
       code: 2, stdout: '', stderr: 'destructive command\nclaude-hook: PreToolUse handler failed: audit log unavailable\n',
