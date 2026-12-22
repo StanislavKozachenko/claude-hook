@@ -46,6 +46,10 @@ export interface BaseEvent {
   prompt_id?: string
   effort?: { level: string }
   scratchpad_dir?: string
+  /** ID of the model in use, e.g. `claude-opus-4-6[1m]`; inside a subagent, the subagent's model. On tool, permission and Stop events (Claude Code v2.1.345+), and on SessionStart when known */
+  model?: string
+  /** Context window of `model`, on the same events except SessionStart (Claude Code v2.1.345+) */
+  context_window?: { context_window_size: number }
 }
 
 // Common tool inputs
@@ -299,7 +303,6 @@ export interface PreSkillShellCommandEvent extends BaseEvent {
 export interface SessionStartEvent extends BaseEvent {
   hook_event_name: 'SessionStart'
   source: 'startup' | 'resume' | 'clear' | 'compact' | 'fork'
-  model?: string
   session_title?: string
   seconds_since_last_response?: number
   context_tokens?: number

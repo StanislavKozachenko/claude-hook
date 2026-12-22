@@ -173,6 +173,20 @@ describe('PreToolUseContext', () => {
     expect(inSubagent.agentType).toBe('Explore')
   })
 
+  test('model and contextWindow accessors inherited from BaseContext', () => {
+    const ctx = new PreToolUseContext(preToolEvent)
+    expect(ctx.model).toBeUndefined()
+    expect(ctx.contextWindow).toBeUndefined()
+
+    const withModel = new PreToolUseContext({
+      ...preToolEvent,
+      model: 'claude-opus-4-6[1m]',
+      context_window: { context_window_size: 1_000_000 },
+    })
+    expect(withModel.model).toBe('claude-opus-4-6[1m]')
+    expect(withModel.contextWindow).toEqual({ context_window_size: 1_000_000 })
+  })
+
   test('scratchpadDir accessor inherited from BaseContext', () => {
     const ctx = new PreToolUseContext(preToolEvent)
     expect(ctx.scratchpadDir).toBeUndefined()
