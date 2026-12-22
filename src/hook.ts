@@ -499,20 +499,8 @@ export class HookHandler {
     // Capture before reading stdin: anything printed while the event is read (a module-level
     // console.log, an import that logs) would otherwise reach stdout before the JSON decision
     const release = captureStdout()
-    let raw: string
-    try {
-      raw = await readStdin()
-    } catch (err) {
-      const { exitCode, stdout, stderr } = this.fail(`failed to read stdin: ${errorMessage(err)}`)
-      // Restore stdout; there is no valid output to keep, so the captured text is dropped
-      release()
-      return exit(exitCode, stdout, stderr)
-    }
-
-    // Parse once: the name feeds the failure message and the onFailure rules, and the parsed
-    // event goes straight to routing — no second JSON.parse of the same text
-    const parsed = parseInput(raw)
-    const eventName = eventNameOf('error' in parsed ? undefined : parsed.event)
+    let eventName: string | undefined
+    let label = 'hook'
     let finished = false
     const finish = (res: HookResult, failed: boolean): Promise<never> => {
       finished = true
@@ -524,13 +512,18 @@ export class HookHandler {
     const abort = (message: string): void => {
       if (!finished) void finish(eventName === undefined ? this.fail(message) : this.handlerFailed(message, eventName), true)
     }
-    const label = eventName ?? 'hook'
-    process.on('uncaughtException', (err) => abort(`${label} handler failed: ${errorMessage(err)}`))
-    process.on('unhandledRejection', (err) => abort(`${label} handler failed: ${errorMessage(err)}`))
-    // The event loop ran dry while a handler was still pending: a promise it awaits never settles
-    process.on('beforeExit', () => abort(`${label} handler never finished: a promise it awaits never settles`))
+    // The script itself can fail while stdin is still being read (a config promise that rejects, a
+    // throw after run()). How to fail depends on the event, so keep the first error until it is known
+    let reading = true
+    let scriptError: string | undefined
+    const onError = (err: unknown): void => {
+      if (reading) scriptError ??= errorMessage(err)
+      else abort(`${label} handler failed: ${errorMessage(err)}`)
+    }
+    process.on('uncaughtException', onError)
+    process.on('unhandledRejection', onError)
 
-    // A handler that calls process.exit() itself still gets what it printed onto stdout
+    // A script or handler that calls process.exit() itself still gets what it printed onto stdout
     process.on('exit', () => {
       if (finished) return
       const printed = release()
@@ -540,6 +533,27 @@ export class HookHandler {
         // stdout is gone: nothing left to do while exiting
       }
     })
+
+    let raw: string
+    try {
+      raw = await readStdin()
+    } catch (err) {
+      const { exitCode, stdout, stderr } = this.fail(`failed to read stdin: ${errorMessage(err)}`)
+      // Restore stdout; there is no valid output to keep, so the captured text is dropped
+      finished = true
+      release()
+      return exit(exitCode, stdout, stderr)
+    }
+
+    // Parse once: the name feeds the failure message and the onFailure rules, and the parsed
+    // event goes straight to routing — no second JSON.parse of the same text
+    const parsed = parseInput(raw)
+    eventName = eventNameOf('error' in parsed ? undefined : parsed.event)
+    label = eventName ?? 'hook'
+    reading = false
+    if (scriptError !== undefined) return finish(this.fail(`hook script failed: ${scriptError}`, eventName), true)
+    // The event loop ran dry while a handler was still pending: a promise it awaits never settles
+    process.on('beforeExit', () => abort(`${label} handler never finished: a promise it awaits never settles`))
 
     const res = 'error' in parsed ? this.fail(parsed.error) : await this.dispatchEvent(parsed.event)
     // One turn of the event loop, so a rejection nobody awaited surfaces before the result is final
