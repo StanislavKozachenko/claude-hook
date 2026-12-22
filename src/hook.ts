@@ -317,7 +317,9 @@ export class HookHandler {
   private readonly onFailure: 'continue' | 'block'
   // Whether the last dispatch() ended in fail(): run() then keeps handler output off stdout
   private failed = false
-  // The context of the event being dispatched, so a failure can see a block() made before it
+  // The context of the event being dispatched, so a failure run() catches outside the handler chain
+  // can see a block() made before it. run() dispatches one event; overlapping dispatch() calls share
+  // this field, so they pass their own context to handlerFailed()
   private current: BaseContext | undefined
 
   constructor(options: HookOptions = {}) {
@@ -363,8 +365,7 @@ export class HookHandler {
   // A handler failed. A block() or a denial it (or an earlier handler) had already recorded stands: the
   // decision was made, and dropping it would let the action through. Not on the keep-working
   // events, where a handler that blocks and crashes every time would keep Claude going
-  private handlerFailed(message: string, eventName: string): HookResult {
-    const ctx = this.current
+  private handlerFailed(message: string, eventName: string, ctx: BaseContext | undefined): HookResult {
     if (ctx !== undefined && ctx._isBlocked() && !KEEP_WORKING_EVENTS.has(eventName)) {
       this.failed = true
       return this.blocked(ctx, eventName, `claude-hook: ${message}\n`)
@@ -478,7 +479,7 @@ export class HookHandler {
       try {
         await reg.handler(ctx)
       } catch (err) {
-        return this.handlerFailed(`${event.hook_event_name} handler failed: ${errorMessage(err)}`, event.hook_event_name)
+        return this.handlerFailed(`${event.hook_event_name} handler failed: ${errorMessage(err)}`, event.hook_event_name, ctx)
       }
       if (ctx._isBlocked()) break
     }
@@ -522,7 +523,7 @@ export class HookHandler {
     // Failures dispatch() can't see, which would otherwise end the process with exit 0 and no output,
     // or with a stack trace and exit 1 whatever onFailure says
     const abort = (message: string): void => {
-      if (!finished) void finish(eventName === undefined ? this.fail(message) : this.handlerFailed(message, eventName), true)
+      if (!finished) void finish(eventName === undefined ? this.fail(message) : this.handlerFailed(message, eventName, this.current), true)
     }
     const label = eventName ?? 'hook'
     process.on('uncaughtException', (err) => abort(`${label} handler failed: ${errorMessage(err)}`))
