@@ -79,7 +79,7 @@ hook.run()
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "npx claude-hook run ${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts" }]
+        "hooks": [{ "type": "command", "command": "npx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }]
       }
     ]
   }
@@ -89,12 +89,12 @@ hook.run()
 Or with pnpm / yarn / bun:
 
 ```json
-{ "type": "command", "command": "pnpm dlx claude-hook run ${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts" }
-{ "type": "command", "command": "yarn dlx claude-hook run ${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts" }
-{ "type": "command", "command": "bunx claude-hook run ${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts" }
+{ "type": "command", "command": "pnpm dlx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
+{ "type": "command", "command": "yarn dlx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
+{ "type": "command", "command": "bunx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
 ```
 
-`${CLAUDE_PROJECT_DIR}` is the project root, so the script is still found after Claude changes directory during the session.
+`${CLAUDE_PROJECT_DIR}` is the project root, so the script is still found after Claude changes directory during the session. Keep the escaped quotes around the path: without them a project path with a space is split, the script isn't found, and the hook lets everything through.
 
 One script can handle multiple event types — register as many `hook.on()` calls as you need.
 
@@ -103,7 +103,7 @@ One script can handle multiple event types — register as many `hook.on()` call
 **The default is fail open.** When a hook fails, Claude Code goes ahead with the action, and so does claude-hook: a handler that throws exits 1, a non-blocking error. A broken policy script then lets everything through. For policy hooks, turn on both switches:
 
 ```json
-{ "type": "command", "command": "npx claude-hook run ${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts", "onFailure": "block" }
+{ "type": "command", "command": "npx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"", "onFailure": "block" }
 ```
 
 ```ts
