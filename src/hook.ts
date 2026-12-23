@@ -38,6 +38,7 @@ import type {
   PreModelSwitchEvent,
   PostModelSwitchEvent,
   ToolInputMap,
+  HookOutput,
 } from './types.js'
 import {
   BaseContext,
@@ -312,6 +313,25 @@ function isDenied(ctx: BaseContext): boolean {
   return 'action' in specific && specific.action === 'decline'
 }
 
+function isSerializable(value: unknown): boolean {
+  try {
+    JSON.stringify(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// The output without the fields JSON can't carry (a BigInt, a circular object), so that one of them
+// can't take down the block or denial it sits next to
+function serializablePart(output: HookOutput): HookOutput {
+  const keep = <T extends object>(fields: T): T =>
+    Object.fromEntries(Object.entries(fields).filter(([, value]) => isSerializable(value))) as T
+  const { hookSpecificOutput, ...rest } = output
+  if (hookSpecificOutput === undefined) return keep(rest)
+  return { ...keep(rest), hookSpecificOutput: keep(hookSpecificOutput) }
+}
+
 export class HookHandler {
   private registrations: Registration[] = []
   private readonly onFailure: 'continue' | 'block'
@@ -351,8 +371,7 @@ export class HookHandler {
 
   // What a block() prints and exits with. `note` is the failure message when the handler failed
   // after blocking; it follows the reason on stderr
-  private blocked(ctx: BaseContext, eventName: string, note = ''): HookResult {
-    const output = ctx._getOutput()
+  private blocked(ctx: BaseContext, eventName: string, output: HookOutput, note = ''): HookResult {
     if (JSON_BLOCK_EVENTS.has(eventName)) {
       return result(0, JSON.stringify({ ...output, decision: 'block', reason: ctx._getBlockReason() }), note)
     }
@@ -368,13 +387,13 @@ export class HookHandler {
   private handlerFailed(message: string, eventName: string, ctx: BaseContext | undefined): HookResult {
     if (ctx !== undefined && ctx._isBlocked() && !KEEP_WORKING_EVENTS.has(eventName)) {
       this.failed = true
-      return this.blocked(ctx, eventName, `claude-hook: ${message}\n`)
+      return this.blocked(ctx, eventName, serializablePart(ctx._getOutput()), `claude-hook: ${message}\n`)
     }
     // The same for a denial made through JSON: it leaves as it would have without the failure,
     // exit 0 with the output that carries it. None of the keep-working events has one
     if (ctx !== undefined && isDenied(ctx)) {
       this.failed = true
-      return result(0, JSON.stringify(ctx._getOutput()), `claude-hook: ${message}\n`)
+      return result(0, JSON.stringify(serializablePart(ctx._getOutput())), `claude-hook: ${message}\n`)
     }
     return this.fail(message, eventName)
   }
@@ -484,15 +503,19 @@ export class HookHandler {
       if (ctx._isBlocked()) break
     }
 
-    const output = ctx._getOutput()
-    const json = Object.keys(output).length > 0 ? JSON.stringify(output) : ''
+    try {
+      const output = ctx._getOutput()
+      if (ctx._isBlocked()) return this.blocked(ctx, event.hook_event_name, output)
 
-    if (ctx._isBlocked()) return this.blocked(ctx, event.hook_event_name)
+      const plain = ctx._getPlainOutput()
+      if (plain !== undefined) return result(0, plain)
 
-    const plain = ctx._getPlainOutput()
-    if (plain !== undefined) return result(0, plain)
-
-    return result(0, json)
+      return result(0, Object.keys(output).length > 0 ? JSON.stringify(output) : '')
+    } catch (err) {
+      // Handlers can put any value in the output (modify(), setUpdatedToolOutput()...), also one JSON
+      // can't carry: that is a handler failure like a throw, so a block() or a denial still stands
+      return this.handlerFailed(`${event.hook_event_name} hook output can't be written as JSON: ${errorMessage(err)}`, event.hook_event_name, ctx)
+    }
   }
 
   /** Reads the event from stdin, dispatches it, prints the output and exits. Call once at the end of your script. */
