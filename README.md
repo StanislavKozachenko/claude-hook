@@ -203,6 +203,8 @@ Don't worry about `console.log()` in a handler: Claude Code reads stdout as JSON
 
 That starts when `run()` is called. Text printed earlier, by the top level of your script or a module it imports, has already reached stdout, so Claude Code reads the whole output as plain text and ignores the JSON: an `ask()` or a `deny()` is lost (a `block()` that exits 2 still blocks). Keep `console.log()` out of the code that runs before `hook.run()`.
 
+A child process that inherits stdio isn't held back either: `execSync('npm run lint', { stdio: 'inherit' })` in a handler writes straight to the hook's stdout, with the same result. Send the child's stdout to stderr instead with `{ stdio: ['ignore', 2, 2] }`, or leave out `stdio` and use the output `execSync()` returns.
+
 One case to watch: when the hook has no output of its own, text that starts with `{` and ends with `}` passes through too, and Claude Code doesn't read that as plain text. `console.log(ctx.event)` (Node prints `{ session_id: 's', ... }`) or `console.log(JSON.stringify(obj))` in a handler that sets nothing leaves exactly that on stdout with exit 0. Per the [hooks docs](https://code.claude.com/docs/en/hooks#exit-code-0), stdout that "starts with `{` and ends with `}` but isn't valid JSON" is "a parse failure", and a hook that exits 0 with JSON that can't be parsed or fails schema validation is a non-blocking error — the action goes ahead under a `hook failed` notice, or is blocked when the hook entry sets `"onFailure": "block"`; valid JSON is taken as the hook's own JSON output. So a debug print of an object can turn a working hook into a failing one. Log objects with `console.error()`.
 
 ### `hook.dispatch(event)`
