@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.10.1] - 2026-12-23
+
+### Fixed
+
+- keep a block() when the hook output can't be written as JSON (#365)
+
+### Changed
+
+- warn that a child process with inherited stdio breaks the JSON output (#369)
+- quote the project path in the settings.json commands (#368)
+
+---
+
+
 ## [1.10.0] - 2026-12-22
 
 ### Added
