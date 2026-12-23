@@ -1012,3 +1012,47 @@ describe('a denial recorded before the handler fails', () => {
     }
   })
 })
+
+describe('output that JSON cannot carry', () => {
+  const event = (hook_event_name: string, extra: Record<string, unknown> = {}) =>
+    ({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name, tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 'tu1', ...extra }) as unknown as AnyEvent
+  const circular = () => {
+    const value: Record<string, unknown> = {}
+    value.self = value
+    return value
+  }
+
+  for (const onFailure of ['continue', 'block'] as const) {
+    test(`a block() stands without the unusable field with onFailure: '${onFailure}'`, async () => {
+      const hook = createHook({ onFailure }).on('PreToolUse', '*', (ctx) => {
+        ctx.modify({ n: BigInt(1) })
+        ctx.setSystemMessage('note')
+        ctx.block('policy')
+      })
+      const { exitCode, stdout, stderr } = await hook.dispatch(event('PreToolUse'))
+      expect(exitCode).toBe(2)
+      expect(JSON.parse(stdout)).toEqual({ systemMessage: 'note', hookSpecificOutput: { hookEventName: 'PreToolUse' } })
+      expect(stderr).toMatch(/^policy\nclaude-hook: PreToolUse hook output can't be written as JSON: /)
+    })
+
+    test(`a decline stands without the unusable field with onFailure: '${onFailure}'`, async () => {
+      const hook = createHook({ onFailure }).on('ElicitationResult', '*', (ctx) => ctx.overrideAction('decline', circular()))
+      const { exitCode, stdout } = await hook.dispatch(event('ElicitationResult', { mcp_server_name: 'm', action: 'accept' }))
+      expect(exitCode).toBe(0)
+      expect(JSON.parse(stdout)).toEqual({ hookSpecificOutput: { hookEventName: 'ElicitationResult', action: 'decline' } })
+    })
+  }
+
+  test('without a block or a denial it is a handler failure, never a rejected promise', async () => {
+    const failing = (options?: HookOptions) =>
+      createHook(options).on('PostToolUse', '*', (ctx) => ctx.setUpdatedToolOutput(circular())).dispatch(event('PostToolUse'))
+    expect(await failing()).toMatchObject({ exitCode: 1, stdout: '', stderr: expect.stringContaining("claude-hook: PostToolUse hook output can't be written as JSON: ") })
+    expect(await failing({ onFailure: 'block' })).toMatchObject({ exitCode: 2, stdout: '' })
+  })
+
+  test('run(): a block() still exits 2 (it used to crash with exit 7, which lets the call through)', () => {
+    const { code, stderr } = runHook('unserializable-output-hook.ts', bashEvent)
+    expect(code).toBe(2)
+    expect(stderr).toMatch(/^policy\n/)
+  })
+})
