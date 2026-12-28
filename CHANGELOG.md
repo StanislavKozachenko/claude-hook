@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.10.2] - 2026-12-28
+
+### Fixed
+
+- hold back console.log() on Bun so the JSON output stays valid (#374)
+- start the script directly when claude-hook run is on Bun (#373)
+
+### Changed
+
+- replace the pnpm dlx and yarn dlx commands, which lose the hook's JSON (#375)
+- add the start-up time of a hook run with bun (#377)
+
+---
+
+
 ## [1.10.1] - 2026-12-23
 
 ### Fixed
