@@ -139,6 +139,7 @@ Claude Code starts the hook process on every matching event and waits for it, so
 | `node node_modules/claude-hook/bin/run.js run .claude/hooks/index.ts` | ~300 ms |
 | `node .claude/hooks/index.ts` — Node's own type stripping, Node 22.18+ | ~90 ms |
 | `node .claude/hooks/index.mjs` — plain or precompiled JavaScript | ~45 ms |
+| `bun .claude/hooks/index.ts` — Bun runs TypeScript itself (measured with Bun 1.5) | ~25 ms |
 
 `npx` is the convenient default and costs about as much again as running the hook. For hooks on hot events, call the installed package directly, with [exec form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form) so no shell starts either:
 
@@ -150,7 +151,7 @@ Claude Code starts the hook process on every matching event and waits for it, so
 }
 ```
 
-`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is), or directly when the launcher itself runs on Bun); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. Arguments after the script path are passed on to the script, so one script can serve several settings.json entries: `claude-hook run .claude/hooks/index.ts --strict` leaves `--strict` in `process.argv.slice(2)`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
+`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is), or directly when the launcher itself runs on Bun); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. Arguments after the script path are passed on to the script, so one script can serve several settings.json entries: `claude-hook run .claude/hooks/index.ts --strict` leaves `--strict` in `process.argv.slice(2)`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere. On Bun, `bun path/to/index.ts` runs any TypeScript hook without the launcher.
 
 ## API
 
