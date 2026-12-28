@@ -17,6 +17,17 @@ createHook({ onFailure })
       console.log('debug: checking', ctx.toolName)
       ctx.ask('please confirm')
     }
+    if (mode === 'prints-every-way-and-asks') {
+      console.info('info')
+      console.debug('debug')
+      console.dir({ a: 1 })
+      console.table([1])
+      console.count('count')
+      console.group('group')
+      console.groupEnd()
+      process.stdout.write('write\n')
+      ctx.ask('please confirm')
+    }
     if (mode === 'prints-and-throws') {
       console.log('debug: about to crash')
       throw new Error('policy check crashed')

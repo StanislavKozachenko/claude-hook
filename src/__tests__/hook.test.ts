@@ -264,6 +264,13 @@ describe('run() when a handler prints to stdout', () => {
     expect(stderr).toBe(`${moved}debug: checking Bash\n`)
   })
 
+  test('every console method that prints to stdout is held back', () => {
+    const { code, stdout, stderr } = runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'prints-every-way-and-asks' })
+    expect(code).toBe(0)
+    expect(JSON.parse(stdout).hookSpecificOutput.permissionDecision).toBe('ask')
+    for (const text of ['info', 'debug', '{ a: 1 }', '(index)', 'count: 1', 'group', 'write']) expect(stderr).toContain(text)
+  })
+
   test('with no output of its own, the text passes through as plain stdout', () => {
     const start = JSON.stringify({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'SessionStart', source: 'startup' })
     expect(runHook('edge-hook.ts', start)).toEqual({ code: 0, stdout: 'plain context for Claude\n', stderr: '' })

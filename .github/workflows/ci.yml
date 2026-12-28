@@ -74,7 +74,7 @@ jobs:
       - run: npm ci
       - run: npm install --global bun@${{ matrix.bun }}
       # jest stays on Node, the hooks it starts run on Bun
-      - run: npx jest hook.test.ts -t 'claude-hook run'
+      - run: npx jest hook.test.ts
         env:
           HOOK_TEST_RUNTIME: bun
 

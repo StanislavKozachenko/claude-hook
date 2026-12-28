@@ -1,4 +1,5 @@
 import * as fs from 'fs'
+import * as nodeConsole from 'console'
 import type {
   AnyEvent,
   HookEventName,
@@ -233,10 +234,30 @@ function eventNameOf(event: unknown): string | undefined {
   return typeof name === 'string' ? name : undefined
 }
 
+// Bun's console writes to stdout natively, past process.stdout.write. Point the methods that print
+// there at a Console that goes through it. A method the script replaced itself is left alone
+const STDOUT_CONSOLE_METHODS = [
+  'log', 'info', 'debug', 'table', 'dir', 'dirxml', 'group', 'groupCollapsed', 'groupEnd', 'count', 'countReset', 'time', 'timeEnd', 'timeLog',
+] as const
+
+function routeConsoleThroughStdout(): () => void {
+  // Bun 1.0 has no Console
+  if (!process.versions['bun'] || typeof nodeConsole.Console !== 'function') return () => {}
+  const routed = new nodeConsole.Console(process.stdout, process.stderr)
+  const native = STDOUT_CONSOLE_METHODS
+    .map((name) => [name, console[name]] as const)
+    .filter(([, method]) => Function.prototype.toString.call(method).includes('[native code]'))
+  for (const [name] of native) console[name] = routed[name].bind(routed)
+  return () => {
+    for (const [name, method] of native) Object.assign(console, { [name]: method })
+  }
+}
+
 // Anything a handler prints on stdout (console.log) lands next to the JSON output, and Claude Code
 // then reads the whole of stdout as plain text: the decision is lost. Hold it back until the result is known
 function captureStdout(): () => string {
   const original = process.stdout.write
+  const restoreConsole = routeConsoleThroughStdout()
   let captured = ''
   process.stdout.write = ((chunk: string | Uint8Array, encoding?: unknown, callback?: unknown): boolean => {
     captured += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8')
@@ -246,6 +267,7 @@ function captureStdout(): () => string {
   }) as typeof process.stdout.write
   return () => {
     process.stdout.write = original
+    restoreConsole()
     return captured
   }
 }
