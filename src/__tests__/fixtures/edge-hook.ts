@@ -47,6 +47,15 @@ createHook({ onFailure })
       }, 0)
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
+    if (mode === 'blocks-then-exits') {
+      console.log('debug: blocking')
+      ctx.block('destructive command')
+      process.exit(0)
+    }
+    if (mode === 'asks-then-exits') {
+      ctx.ask('please confirm')
+      process.exit(0)
+    }
     if (mode === 'blocks-then-never-settles') {
       ctx.block('destructive command')
       await new Promise(() => {})
@@ -55,6 +64,7 @@ createHook({ onFailure })
   })
   .on('PermissionRequest', 'Bash', async (ctx) => {
     ctx.deny('destructive command')
+    if (mode === 'denies-then-exits') process.exit(1)
     if (mode === 'denies-then-throws') throw new Error('audit log unavailable')
     if (mode === 'denies-then-late-throw') {
       setTimeout(() => {
@@ -63,6 +73,10 @@ createHook({ onFailure })
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
     if (mode === 'denies-then-never-settles') await new Promise(() => {})
+  })
+  .on('Stop', '*', (ctx) => {
+    ctx.block('keep going')
+    if (mode === 'blocks-then-exits') process.exit(0)
   })
   .on('SessionStart', '*', () => {
     console.log('plain context for Claude')
