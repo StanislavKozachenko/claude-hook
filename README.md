@@ -46,7 +46,7 @@ yarn add claude-hook
 bun add claude-hook
 ```
 
-Requires Node.js 18+ or Bun 1.0+.
+Requires Node.js 18+ or Bun 1.2+ (on older Bun versions an error outside a handler, such as an unhandled rejection, does not follow `onFailure`).
 
 ## How it works
 
@@ -150,7 +150,7 @@ Claude Code starts the hook process on every matching event and waits for it, so
 }
 ```
 
-`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is)); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. Arguments after the script path are passed on to the script, so one script can serve several settings.json entries: `claude-hook run .claude/hooks/index.ts --strict` leaves `--strict` in `process.argv.slice(2)`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
+`claude-hook run` is only a TypeScript launcher (it runs the script through [tsx](https://tsx.is), or directly when the launcher itself runs on Bun); a hook is an ordinary Node script that imports `claude-hook` and calls `hook.run()`. Arguments after the script path are passed on to the script, so one script can serve several settings.json entries: `claude-hook run .claude/hooks/index.ts --strict` leaves `--strict` in `process.argv.slice(2)`. So `node path/to/index.ts` works on Node 22.18+ when the script sticks to erasable TypeScript syntax (no `enum`, no parameter properties, imports with their real extension), and `node path/to/index.mjs` works everywhere.
 
 ## API
 

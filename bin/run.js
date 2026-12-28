@@ -28,7 +28,11 @@ if (!fs.existsSync(script)) {
 // load tsx that way and still goes through the CLI
 let args
 try {
-  if (typeof require('module').register === 'function') {
+  if (process.versions.bun) {
+    // Bun runs TypeScript by itself. It can't always load tsx: before 1.3 never, later not from
+    // a path with a space (the preload isn't found, or Bun exits 0 without running the script)
+    args = [script, ...scriptArgs]
+  } else if (typeof require('module').register === 'function') {
     args = ['--import', pathToFileURL(require.resolve('tsx')).href, script, ...scriptArgs]
   } else {
     // tsx bin entry: "tsx": "dist/cli.mjs"

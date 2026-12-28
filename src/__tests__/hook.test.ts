@@ -5,11 +5,13 @@ import type { HookOptions } from '../hook'
 import type { AnyEvent } from '../types'
 import * as path from 'path'
 
+// CI also runs this file with HOOK_TEST_RUNTIME=bun, so the hooks (not jest) run on Bun
+const runtime = process.env['HOOK_TEST_RUNTIME'] ?? process.execPath
 const runJs = path.join(__dirname, '..', '..', 'bin', 'run.js')
 const fixture = (name: string) => path.join(__dirname, 'fixtures', name)
 
 function runHook(file: string, stdin: string, env: Record<string, string> = {}, args: string[] = []) {
-  const result = spawnSync(process.execPath, [runJs, 'run', fixture(file), ...args], {
+  const result = spawnSync(runtime, [runJs, 'run', fixture(file), ...args], {
     input: stdin,
     encoding: 'utf8',
     env: { ...process.env, ...env },
@@ -107,7 +109,7 @@ describe('run() failures outside the handler chain', () => {
   test.each(['rejects', 'throws'])('a script that %s while stdin is read follows onFailure for the event', async (mode) => {
     // Write the event only after the script has failed, as a slow pipe would
     const run = (event: string, onFailure: string) => new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
-      const child = spawn(process.execPath, [runJs, 'run', fixture('script-error-hook.ts')], {
+      const child = spawn(runtime, [runJs, 'run', fixture('script-error-hook.ts')], {
         env: { ...process.env, HOOK_MODE: mode, HOOK_ON_FAILURE: onFailure },
       })
       let stdout = ''
@@ -230,7 +232,7 @@ describe('run() parses the event JSON once', () => {
 
 describe('run() refuses an oversized stdin', () => {
   // A broken or malicious upstream can pipe endless bytes; readStdin() stops at 10 MiB
-  const oversized = (onFailure: string) => spawnSync(process.execPath, [runJs, 'run', fixture('edge-hook.ts')], {
+  const oversized = (onFailure: string) => spawnSync(runtime, [runJs, 'run', fixture('edge-hook.ts')], {
     input: Buffer.alloc(10 * 1024 * 1024 + 1024, 0x78),
     encoding: 'utf8',
     env: { ...process.env, HOOK_ON_FAILURE: onFailure },
