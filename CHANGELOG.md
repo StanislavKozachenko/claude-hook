@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.10.3] - 2026-12-28
+
+### Fixed
+
+- keep a block() or a denial when the handler calls process.exit() (#379)
+
+---
+
+
 ## [1.10.2] - 2026-12-28
 
 ### Fixed
