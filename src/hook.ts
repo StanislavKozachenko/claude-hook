@@ -578,6 +578,7 @@ export class HookHandler {
     // A block() or a denial made before that stands, whatever exit code was passed
     process.on('exit', () => {
       if (finished) return
+      finished = true
       const printed = release()
       const refusal = eventName === undefined ? undefined : this.refusal(eventName, this.current)
       if (refusal !== undefined) process.exitCode = refusal.exitCode
@@ -589,6 +590,8 @@ export class HookHandler {
           // the stream is gone: nothing left to do while exiting
         }
       }
+      // Bun 1.2.0 ignores exitCode here. Node doesn't, and this would skip the exit listeners after this one
+      if (refusal !== undefined && process.versions['bun']) process.exit(refusal.exitCode)
     })
 
     let raw: string
