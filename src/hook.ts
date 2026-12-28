@@ -306,7 +306,7 @@ export interface HookOptions {
    * is denied and a UserPromptSubmit is blocked through JSON with exit 0. Stop, SubagentStop,
    * TaskCompleted and TeammateIdle still exit 1.
    * Under either value, a `ctx.block()` made before the failure stands (except on those four events),
-   * and so does a `deny()` or a decline.
+   * and so does a `deny()` or a decline. The same goes for a handler that calls `process.exit()`.
    */
   onFailure?: 'continue' | 'block'
 }
@@ -407,17 +407,22 @@ export class HookHandler {
   // decision was made, and dropping it would let the action through. Not on the keep-working
   // events, where a handler that blocks and crashes every time would keep Claude going
   private handlerFailed(message: string, eventName: string, ctx: BaseContext | undefined): HookResult {
-    if (ctx !== undefined && ctx._isBlocked() && !KEEP_WORKING_EVENTS.has(eventName)) {
-      this.failed = true
-      return this.blocked(ctx, eventName, serializablePart(ctx._getOutput()), `claude-hook: ${message}\n`)
+    const refusal = this.refusal(eventName, ctx, `claude-hook: ${message}\n`)
+    if (refusal === undefined) return this.fail(message, eventName)
+    this.failed = true
+    return refusal
+  }
+
+  // The block() or denial recorded so far, as it would leave if the handlers had ended there
+  private refusal(eventName: string, ctx: BaseContext | undefined, note = ''): HookResult | undefined {
+    if (ctx === undefined) return undefined
+    if (ctx._isBlocked() && !KEEP_WORKING_EVENTS.has(eventName)) {
+      return this.blocked(ctx, eventName, serializablePart(ctx._getOutput()), note)
     }
-    // The same for a denial made through JSON: it leaves as it would have without the failure,
-    // exit 0 with the output that carries it. None of the keep-working events has one
-    if (ctx !== undefined && isDenied(ctx)) {
-      this.failed = true
-      return result(0, JSON.stringify(serializablePart(ctx._getOutput())), `claude-hook: ${message}\n`)
-    }
-    return this.fail(message, eventName)
+    // A denial made through JSON: exit 0 with the output that carries it. None of the keep-working
+    // events has one
+    if (isDenied(ctx)) return result(0, JSON.stringify(serializablePart(ctx._getOutput())), note)
+    return undefined
   }
 
   // A matcher naming exactly one tool (a key of ToolInputMap) types ctx.input for that tool
@@ -569,15 +574,24 @@ export class HookHandler {
     process.on('uncaughtException', onError)
     process.on('unhandledRejection', onError)
 
-    // A script or handler that calls process.exit() itself still gets what it printed onto stdout
+    // A script or handler that calls process.exit() itself still gets what it printed onto stdout.
+    // A block() or a denial made before that stands, whatever exit code was passed
     process.on('exit', () => {
       if (finished) return
+      finished = true
       const printed = release()
-      try {
-        if (printed) fs.writeSync(1, printed)
-      } catch {
-        // stdout is gone: nothing left to do while exiting
+      const refusal = eventName === undefined ? undefined : this.refusal(eventName, this.current)
+      if (refusal !== undefined) process.exitCode = refusal.exitCode
+      const { stdout, stderr } = refusal === undefined ? result(0, printed) : withHandlerOutput(refusal, printed, true)
+      for (const [fd, text] of [[1, stdout], [2, stderr]] as const) {
+        try {
+          if (text) fs.writeSync(fd, text)
+        } catch {
+          // the stream is gone: nothing left to do while exiting
+        }
       }
+      // Bun 1.2.0 ignores exitCode here. Node doesn't, and this would skip the exit listeners after this one
+      if (refusal !== undefined && process.versions['bun']) process.exit(refusal.exitCode)
     })
 
     let raw: string

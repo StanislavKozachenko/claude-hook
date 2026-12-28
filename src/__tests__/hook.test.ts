@@ -917,6 +917,19 @@ describe('a block() recorded before the handler fails', () => {
       code: 2, stdout: '', stderr: 'destructive command\nclaude-hook: PreToolUse handler never finished: a promise it awaits never settles\n',
     })
   })
+
+  test('run(): stands when the handler calls process.exit(0), with its printed text on stderr', () => {
+    const { code, stdout, stderr } = runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'blocks-then-exits' })
+    expect({ code, stdout }).toEqual({ code: 2, stdout: '' })
+    expect(stderr).toBe('destructive command\nclaude-hook: handler output on stdout moved to stderr to keep the hook output valid:\ndebug: blocking\n')
+  })
+
+  test('run(): process.exit() still drops an ask(), and a block() on Stop', () => {
+    const none = { code: 0, stdout: '', stderr: '' }
+    expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'asks-then-exits' })).toEqual(none)
+    const stop = JSON.stringify({ session_id: 's', transcript_path: 't', cwd: '.', hook_event_name: 'Stop', stop_hook_active: false })
+    expect(runHook('edge-hook.ts', stop, { HOOK_MODE: 'blocks-then-exits' })).toEqual(none)
+  })
 })
 
 describe('a denial recorded before the handler fails', () => {
@@ -1015,6 +1028,7 @@ describe('a denial recorded before the handler fails', () => {
       expect(runHook('edge-hook.ts', stdin, { ...env, HOOK_MODE: 'denies-then-late-throw' })).toEqual({
         code: 0, stdout: denied, stderr: 'claude-hook: PermissionRequest handler failed: late boom\n',
       })
+      expect(runHook('edge-hook.ts', stdin, { ...env, HOOK_MODE: 'denies-then-exits' })).toEqual({ code: 0, stdout: denied, stderr: '' })
       expect(runHook('edge-hook.ts', stdin, { ...env, HOOK_MODE: 'denies-then-never-settles' })).toEqual({
         code: 0, stdout: denied, stderr: 'claude-hook: PermissionRequest handler never finished: a promise it awaits never settles\n',
       })
