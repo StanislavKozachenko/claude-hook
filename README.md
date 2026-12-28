@@ -86,13 +86,15 @@ hook.run()
 }
 ```
 
-Or with pnpm / yarn / bun:
+With bun, replace `npx` with `bunx`. With pnpm or yarn, start the installed package directly (this works with npm and bun too, and is [faster](#performance) than `npx`); only yarn with Plug'n'Play, which has no `node_modules`, needs `yarn` itself:
 
 ```json
-{ "type": "command", "command": "pnpm dlx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
-{ "type": "command", "command": "yarn dlx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
 { "type": "command", "command": "bunx claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
+{ "type": "command", "command": "node \"${CLAUDE_PROJECT_DIR}/node_modules/claude-hook/bin/run.js\" run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
+{ "type": "command", "command": "yarn --cwd \"${CLAUDE_PROJECT_DIR}\" claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
 ```
+
+Don't use `pnpm dlx` or `yarn dlx`: they download a separate copy instead of using the installed version. `yarn dlx` also prints its install log to stdout in front of the hook's JSON, so Claude Code reads the output as plain text and an `ask()`, a `deny()` or a blocked prompt is lost; yarn 1 has no `dlx` at all.
 
 `${CLAUDE_PROJECT_DIR}` is the project root, so the script is still found after Claude changes directory during the session. Keep the escaped quotes around the path: without them a project path with a space is split, the script isn't found, and the hook lets everything through.
 
