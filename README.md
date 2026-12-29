@@ -94,7 +94,9 @@ With bun, replace `npx` with `bunx`. With pnpm or yarn, start the installed pack
 { "type": "command", "command": "yarn --cwd \"${CLAUDE_PROJECT_DIR}\" claude-hook run \"${CLAUDE_PROJECT_DIR}/.claude/hooks/index.ts\"" }
 ```
 
-Don't use `pnpm dlx` or `yarn dlx`: they download a separate copy instead of using the installed version. `yarn dlx` also prints its install log to stdout in front of the hook's JSON, so Claude Code reads the output as plain text and an `ask()`, a `deny()` or a blocked prompt is lost; yarn 1 has no `dlx` at all.
+With yarn 1, use the `node` command, not the `yarn` one: yarn 1 prints its own log to stdout around the hook's JSON, so Claude Code reads the output as plain text and an `ask()`, a `deny()` or a blocked prompt is lost. If you do need `yarn` there, `yarn --silent --cwd ...` prints only the JSON.
+
+Don't use `pnpm dlx` or `yarn dlx`: they download a separate copy instead of using the installed version. `yarn dlx` also prints its install log to stdout in front of the JSON, with the same result; yarn 1 has no `dlx` at all.
 
 `${CLAUDE_PROJECT_DIR}` is the project root, so the script is still found after Claude changes directory during the session. Keep the escaped quotes around the path: without them a project path with a space is split, the script isn't found, and the hook lets everything through.
 
