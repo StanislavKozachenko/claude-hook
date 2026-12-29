@@ -481,6 +481,17 @@ describe('run() output over the pipe buffer', () => {
     expect(code).toBe(2)
     expect(stderr).toHaveLength(size + 1)
   })
+
+  test('output still pending when the handler calls process.exit() is written in full', () => {
+    const printed = runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'prints-a-lot-and-exits' })
+    expect(printed.code).toBe(0)
+    expect(JSON.parse(printed.stdout).systemMessage).toHaveLength(512 * 1024)
+
+    const request = bashEvent.replace('PreToolUse', 'PermissionRequest')
+    const denied = runHook('edge-hook.ts', request, { HOOK_MODE: 'denies-with-a-lot-then-exits' })
+    expect(denied.code).toBe(0)
+    expect(JSON.parse(denied.stdout).hookSpecificOutput.decision.behavior).toBe('deny')
+  })
 })
 
 describe('dispatch()', () => {

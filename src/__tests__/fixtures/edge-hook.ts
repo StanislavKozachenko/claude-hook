@@ -36,6 +36,10 @@ createHook({ onFailure })
       console.log(JSON.stringify({ systemMessage: 'printed by hand' }))
       process.exit(0)
     }
+    if (mode === 'prints-a-lot-and-exits') {
+      console.log(JSON.stringify({ systemMessage: 'x'.repeat(512 * 1024) }))
+      process.exit(0)
+    }
     if (mode === 'blocks-then-throws') {
       ctx.block('destructive command')
       throw new Error('audit log unavailable')
@@ -64,6 +68,10 @@ createHook({ onFailure })
   })
   .on('PermissionRequest', 'Bash', async (ctx) => {
     ctx.deny('destructive command')
+    if (mode === 'denies-with-a-lot-then-exits') {
+      ctx.setSystemMessage('x'.repeat(512 * 1024))
+      process.exit(0)
+    }
     if (mode === 'denies-then-exits') process.exit(1)
     if (mode === 'denies-then-throws') throw new Error('audit log unavailable')
     if (mode === 'denies-then-late-throw') {
