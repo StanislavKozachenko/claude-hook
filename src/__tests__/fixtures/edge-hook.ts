@@ -36,6 +36,9 @@ createHook({ onFailure })
       console.log(JSON.stringify({ systemMessage: 'printed by hand' }))
       process.exit(0)
     }
+    if (mode === 'prints-split-characters') {
+      for (const byte of Buffer.from('жук €\n')) process.stdout.write(Buffer.from([byte]))
+    }
     if (mode === 'blocks-then-throws') {
       ctx.block('destructive command')
       throw new Error('audit log unavailable')

@@ -258,9 +258,10 @@ function routeConsoleThroughStdout(): () => void {
 function captureStdout(): () => string {
   const original = process.stdout.write
   const restoreConsole = routeConsoleThroughStdout()
-  let captured = ''
+  // Bytes, decoded together at the end: a chunk piped from a child process can end inside a character
+  const captured: Buffer[] = []
   process.stdout.write = ((chunk: string | Uint8Array, encoding?: unknown, callback?: unknown): boolean => {
-    captured += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8')
+    captured.push(typeof chunk === 'string' ? Buffer.from(chunk, typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8') : Buffer.from(chunk))
     const done = typeof encoding === 'function' ? encoding : callback
     if (typeof done === 'function') process.nextTick(done as () => void)
     return true
@@ -268,7 +269,7 @@ function captureStdout(): () => string {
   return () => {
     process.stdout.write = original
     restoreConsole()
-    return captured
+    return Buffer.concat(captured).toString('utf8')
   }
 }
 
