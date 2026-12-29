@@ -292,6 +292,10 @@ describe('run() when a handler prints to stdout', () => {
     })
   })
 
+  test('a character split between two writes, as in piped child output, stays whole', () => {
+    expect(runHook('edge-hook.ts', bashEvent, { HOOK_MODE: 'prints-split-characters' })).toEqual({ code: 0, stdout: 'жук €\n', stderr: '' })
+  })
+
   test('text printed while stdin is read never reaches stdout', () => {
     const { code, stdout, stderr } = runHook('stdout-at-import-hook.ts', bashEvent)
     expect(code).toBe(0)
