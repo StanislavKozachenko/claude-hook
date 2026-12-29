@@ -172,6 +172,22 @@ function write(stream: NodeJS.WriteStream, data: string): Promise<void> {
   })
 }
 
+// The same from an 'exit' listener, where nothing asynchronous runs any more. The pipe is
+// non-blocking, so one writeSync() writes only what fits its buffer, and a full one throws EAGAIN
+function writeAllSync(fd: number, text: string): void {
+  const data = Buffer.from(text)
+  let written = 0
+  while (written < data.length) {
+    try {
+      written += fs.writeSync(fd, data, written)
+    } catch (err) {
+      // Anything else means the stream is gone: nothing left to do while exiting
+      if ((err as NodeJS.ErrnoException).code !== 'EAGAIN') return
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1)
+    }
+  }
+}
+
 async function exit(code: number, stdout = '', stderr = ''): Promise<never> {
   await Promise.all([write(process.stdout, stdout), write(process.stderr, stderr)])
   process.exit(code)
@@ -583,13 +599,8 @@ export class HookHandler {
       const refusal = eventName === undefined ? undefined : this.refusal(eventName, this.current)
       if (refusal !== undefined) process.exitCode = refusal.exitCode
       const { stdout, stderr } = refusal === undefined ? result(0, printed) : withHandlerOutput(refusal, printed, true)
-      for (const [fd, text] of [[1, stdout], [2, stderr]] as const) {
-        try {
-          if (text) fs.writeSync(fd, text)
-        } catch {
-          // the stream is gone: nothing left to do while exiting
-        }
-      }
+      writeAllSync(1, stdout)
+      writeAllSync(2, stderr)
       // Bun 1.2.0 ignores exitCode here. Node doesn't, and this would skip the exit listeners after this one
       if (refusal !== undefined && process.versions['bun']) process.exit(refusal.exitCode)
     })
