@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.10.4] - 2026-12-29
+
+### Fixed
+
+- keep characters split between two stdout writes (#383)
+- write all pending output when the handler calls process.exit() (#381)
+
+### Changed
+
+- warn that the yarn command loses the hook's JSON on yarn 1 (#385)
+
+---
+
+
 ## [1.10.3] - 2026-12-28
 
 ### Fixed
